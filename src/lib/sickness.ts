@@ -2,7 +2,7 @@ import { sql } from "./db";
 import { holidayYearOf, isSupportedHolidayYear, type DayPortion } from "./calendar";
 import { fitNoteRequired } from "./policy";
 import type { SessionUser, SicknessCategory, SicknessRecord } from "./types";
-import { SICKNESS_CATEGORIES } from "./types";
+import { SICKNESS_CATEGORIES, isManagerRole } from "./types";
 
 type SicknessRow = {
   id: number;
@@ -53,20 +53,29 @@ function mapRow(row: SicknessRow): SicknessRecord {
   };
 }
 
-export async function listSickness(branchId: number, year?: number): Promise<SicknessRecord[]> {
+export async function listSickness(branchId: number, year?: number, onlyUserId?: number): Promise<SicknessRecord[]> {
   const rows = year
     ? await sql<SicknessRow>(
         `${SELECT}
          where u.branch_id = $1
            and (extract(year from s.start_date) = $2 or s.ongoing = true)
+           and ($3::int is null or s.user_id = $3)
          order by s.ongoing desc, s.start_date desc, s.id desc`,
-        [branchId, year],
+        [branchId, year, onlyUserId ?? null],
       )
     : await sql<SicknessRow>(
-        `${SELECT} where u.branch_id = $1 order by s.ongoing desc, s.start_date desc, s.id desc`,
-        [branchId],
+        `${SELECT}
+         where u.branch_id = $1
+           and ($2::int is null or s.user_id = $2)
+         order by s.ongoing desc, s.start_date desc, s.id desc`,
+        [branchId, onlyUserId ?? null],
       );
   return rows.map(mapRow);
+}
+
+export async function listSicknessVisibleTo(user: SessionUser, year?: number): Promise<SicknessRecord[]> {
+  if (isManagerRole(user.role)) return listSickness(user.branchId, year);
+  return listSickness(user.branchId, year, user.id);
 }
 
 export async function getSickness(id: number): Promise<SicknessRecord | null> {
@@ -185,6 +194,14 @@ export async function updateSickness(
   const updated = await getSickness(id);
   if (!updated) throw new Error("Could not update the sickness record.");
   return updated;
+}
+
+export async function deleteSickness(manager: SessionUser, id: number): Promise<void> {
+  const existing = await getSickness(id);
+  if (!existing) throw new Error("Sickness record not found.");
+  const staff = await sql<{ branch_id: number }>("select branch_id from users where id = $1", [existing.userId]);
+  if (staff[0]?.branch_id !== manager.branchId) throw new Error("Sickness record not found.");
+  await sql("delete from sickness_records where id = $1", [id]);
 }
 
 export function sicknessCoversDate(record: SicknessRecord, date: string, today: string): boolean {

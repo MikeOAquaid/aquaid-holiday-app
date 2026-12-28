@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { SicknessCallout } from "@/components/SicknessCallout";
 import { YearSwitch } from "@/components/YearSwitch";
 import { absenceTypeLabel, api, portionLabel, statusClass } from "@/lib/client";
 import { formatUkDate } from "@/lib/calendar";
@@ -44,6 +45,7 @@ export default function HomePage() {
         <YearSwitch year={year} onChange={setYear} />
       </div>
       {error ? <p className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-800">{error}</p> : null}
+      {user?.role === "staff" ? <SicknessCallout compact /> : null}
       {allowance ? (
         <>
           <div className="rounded-2xl bg-white p-4 ring-1 ring-slate-200">

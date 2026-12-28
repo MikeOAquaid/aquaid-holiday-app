@@ -1,10 +1,11 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { YearSwitch } from "@/components/YearSwitch";
 import { api, portionLabel } from "@/lib/client";
 import { formatUkDate } from "@/lib/calendar";
-import { SICKNESS_CATEGORIES, type DayPortion, type SicknessCategory, type SicknessRecord, type StaffMember } from "@/lib/types";
+import { SICKNESS_CATEGORIES, isManagerRole, type DayPortion, type SicknessCategory, type SessionUser, type SicknessRecord, type StaffMember } from "@/lib/types";
 
 const emptyForm = {
   userId: 0,
@@ -20,6 +21,7 @@ const emptyForm = {
 };
 
 export default function SicknessPage() {
+  const router = useRouter();
   const [year, setYear] = useState(2026);
   const [staff, setStaff] = useState<StaffMember[]>([]);
   const [records, setRecords] = useState<SicknessRecord[]>([]);
@@ -38,6 +40,14 @@ export default function SicknessPage() {
       setForm((current) => ({ ...current, userId: staffData.staff.find((s) => s.active)?.id ?? 0 }));
     }
   }
+
+  useEffect(() => {
+    api<{ user: SessionUser }>("/api/me")
+      .then((data) => {
+        if (!isManagerRole(data.user.role)) router.replace("/home");
+      })
+      .catch(() => router.replace("/login"));
+  }, [router]);
 
   useEffect(() => {
     load().catch((err) => setError(err instanceof Error ? err.message : "Could not load sickness."));

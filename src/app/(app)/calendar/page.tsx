@@ -2,17 +2,25 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { YearSwitch } from "@/components/YearSwitch";
-import { api, portionLabel } from "@/lib/client";
+import { absenceTypeLabel, api, portionLabel } from "@/lib/client";
 import { daysInMonth, formatUkDateShort, monthLabel } from "@/lib/calendar";
-import type { Department, HolidayRequest } from "@/lib/types";
+import type { Department, HolidayRequest, SessionUser, SicknessRecord } from "@/lib/types";
 
 export default function CalendarPage() {
-  const [year, setYear] = useState(2027);
-  const [month, setMonth] = useState(1);
+  const [year, setYear] = useState(2026);
+  const [month, setMonth] = useState(12);
   const [departmentId, setDepartmentId] = useState<number | "">("");
   const [departments, setDepartments] = useState<Department[]>([]);
   const [holidays, setHolidays] = useState<HolidayRequest[]>([]);
+  const [sickness, setSickness] = useState<SicknessRecord[]>([]);
   const [bankHolidays, setBankHolidays] = useState<Array<{ date: string; name: string }>>([]);
+  const [role, setRole] = useState<SessionUser["role"] | null>(null);
+
+  useEffect(() => {
+    api<{ user: SessionUser }>("/api/me")
+      .then((data) => setRole(data.user.role))
+      .catch(() => setRole(null));
+  }, []);
 
   useEffect(() => {
     const params = new URLSearchParams({ year: String(year) });
@@ -21,11 +29,13 @@ export default function CalendarPage() {
       departmentId: number;
       departments: Department[];
       holidays: HolidayRequest[];
+      sickness: SicknessRecord[];
       bankHolidays: Array<{ date: string; name: string }>;
     }>(`/api/calendar?${params}`).then((data) => {
       setDepartments(data.departments);
       setDepartmentId(data.departmentId);
       setHolidays(data.holidays);
+      setSickness(data.sickness ?? []);
       setBankHolidays(data.bankHolidays);
     });
   }, [year, departmentId]);
@@ -38,16 +48,24 @@ export default function CalendarPage() {
         date,
         bank: bankHolidays.find((h) => h.date === date),
         people: holidays.filter((h) => h.startDate <= date && h.endDate >= date),
+        sickness: sickness.filter((record) => {
+          const end = record.ongoing || !record.endDate ? "9999-12-31" : record.endDate;
+          return record.startDate <= date && end >= date;
+        }),
       };
     });
-  }, [year, month, holidays, bankHolidays]);
+  }, [year, month, holidays, sickness, bankHolidays]);
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-2xl font-semibold">Department calendar</h2>
-          <p className="text-sm text-slate-600">Approved holidays only. Colleague sickness is never shown here.</p>
+          <p className="text-sm text-slate-600">
+            {role === "staff"
+              ? "Approved and pending holidays for your department, plus your own sickness. Colleague sickness is never shown."
+              : "Approved and pending holidays, plus sickness for the selected department."}
+          </p>
         </div>
         <YearSwitch year={year} onChange={setYear} />
       </div>
@@ -88,13 +106,19 @@ export default function CalendarPage() {
               <p className="font-medium">{formatUkDateShort(day.date)}</p>
               {day.bank ? <span className="text-xs font-semibold text-cyan-800">{day.bank.name}</span> : null}
             </div>
-            {day.people.length === 0 ? (
-              <p className="mt-1 text-sm text-slate-400">No approved holiday</p>
+            {day.people.length === 0 && day.sickness.length === 0 ? (
+              <p className="mt-1 text-sm text-slate-400">No absences</p>
             ) : (
               <ul className="mt-2 space-y-1 text-sm">
                 {day.people.map((person) => (
                   <li key={`${person.id}-${day.date}`}>
-                    {person.userName} · {portionLabel(person.portion)}
+                    {person.userName} · {absenceTypeLabel(person.absenceType)} · {person.status} · {portionLabel(person.portion)}
+                  </li>
+                ))}
+                {day.sickness.map((record) => (
+                  <li key={`s-${record.id}-${day.date}`} className="text-rose-800">
+                    {role === "staff" ? "Your sickness" : `Sickness · ${record.userName}`}
+                    {record.ongoing ? " · ongoing" : ""}
                   </li>
                 ))}
               </ul>

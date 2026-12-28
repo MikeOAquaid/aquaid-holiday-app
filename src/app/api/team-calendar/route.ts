@@ -1,30 +1,38 @@
 import { BANK_HOLIDAYS } from "@/lib/bank-holidays";
 import { teamHolidays } from "@/lib/holidays";
-import { isResponse, json, requireManager } from "@/lib/http";
+import { error, isResponse, json, requireUser } from "@/lib/http";
 import { listDepartments } from "@/lib/people";
-import { listSickness } from "@/lib/sickness";
+import { listSicknessVisibleTo } from "@/lib/sickness";
+import { isManagerRole } from "@/lib/types";
 
 export async function GET(request: Request) {
-  const user = await requireManager();
+  const user = await requireUser();
   if (isResponse(user)) return user;
   const url = new URL(request.url);
   const year = Number(url.searchParams.get("year") ?? "2026") === 2027 ? 2027 : 2026;
-  const departmentId = Number(url.searchParams.get("departmentId") ?? "0") || undefined;
+  const requestedDept = Number(url.searchParams.get("departmentId") ?? "0") || undefined;
+  if (!isManagerRole(user.role) && requestedDept && requestedDept !== user.departmentId) {
+    return error("You can only view your own department calendar.", 403);
+  }
+  const departmentId = isManagerRole(user.role) ? requestedDept : user.departmentId;
   const [departments, holidays, sickness] = await Promise.all([
     listDepartments(user.branchId),
     teamHolidays(user.branchId, year, departmentId),
-    listSickness(user.branchId, year),
+    listSicknessVisibleTo(user, year),
   ]);
   const filteredSickness = departmentId
     ? sickness.filter((record) => {
         const dept = departments.find((d) => d.id === departmentId);
+        if (!isManagerRole(user.role)) return record.userId === user.id;
         return dept ? record.departmentName === dept.name : true;
       })
-    : sickness;
+    : sickness.filter((record) => isManagerRole(user.role) || record.userId === user.id);
   return json({
     year,
-    departments,
-    holidays,
+    departments: isManagerRole(user.role) ? departments : departments.filter((d) => d.id === user.departmentId),
+    holidays: isManagerRole(user.role)
+      ? holidays
+      : holidays.filter((holiday) => holiday.departmentId === user.departmentId),
     sickness: filteredSickness,
     bankHolidays: BANK_HOLIDAYS.filter((h) => h.date.startsWith(String(year))),
   });

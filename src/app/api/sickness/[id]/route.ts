@@ -1,5 +1,5 @@
 import { error, isResponse, json, requireManager } from "@/lib/http";
-import { getSickness, updateSickness } from "@/lib/sickness";
+import { deleteSickness, getSickness, updateSickness } from "@/lib/sickness";
 import type { DayPortion, SicknessCategory } from "@/lib/types";
 
 export async function PATCH(request: Request, context: { params: Promise<{ id: string }> }) {
@@ -34,5 +34,17 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     return json({ record });
   } catch (err) {
     return error(err instanceof Error ? err.message : "Could not update the sickness record.");
+  }
+}
+
+export async function DELETE(_request: Request, context: { params: Promise<{ id: string }> }) {
+  const user = await requireManager();
+  if (isResponse(user)) return user;
+  const { id } = await context.params;
+  try {
+    await deleteSickness(user, Number(id));
+    return json({ ok: true });
+  } catch (err) {
+    return error(err instanceof Error ? err.message : "Could not delete the sickness record.");
   }
 }

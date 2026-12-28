@@ -27,10 +27,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     api<{ user: SessionUser }>("/api/me")
-      .then((data) => setUser(data.user))
+      .then((data) => {
+        setUser(data.user);
+        const managerOnly = ["/approvals", "/team", "/sickness", "/people", "/branch"];
+        if (!isManagerRole(data.user.role) && managerOnly.includes(pathname)) {
+          router.replace("/home");
+        }
+      })
       .catch(() => router.replace("/login"))
       .finally(() => setReady(true));
-  }, [router]);
+  }, [pathname, router]);
 
   async function logout() {
     await api("/api/auth/logout", { method: "POST" });

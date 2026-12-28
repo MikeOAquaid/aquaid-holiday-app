@@ -1,13 +1,13 @@
-import { error, isResponse, json, requireManager } from "@/lib/http";
-import { createSickness, listSickness } from "@/lib/sickness";
+import { error, isResponse, json, requireManager, requireUser } from "@/lib/http";
+import { createSickness, listSicknessVisibleTo } from "@/lib/sickness";
 import type { DayPortion, SicknessCategory } from "@/lib/types";
 
 export async function GET(request: Request) {
-  const user = await requireManager();
+  const user = await requireUser();
   if (isResponse(user)) return user;
   const yearParam = new URL(request.url).searchParams.get("year");
   const year = yearParam ? (Number(yearParam) === 2027 ? 2027 : 2026) : undefined;
-  return json({ records: await listSickness(user.branchId, year) });
+  return json({ records: await listSicknessVisibleTo(user, year) });
 }
 
 export async function POST(request: Request) {

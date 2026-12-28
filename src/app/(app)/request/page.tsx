@@ -2,9 +2,10 @@
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { SicknessCallout } from "@/components/SicknessCallout";
 import { api } from "@/lib/client";
 import { countWorkingDays, type DayPortion } from "@/lib/calendar";
-import type { AbsenceType, PolicyWarnings } from "@/lib/types";
+import type { AbsenceType, PolicyWarnings, SessionUser } from "@/lib/types";
 
 export default function RequestPage() {
   const router = useRouter();
@@ -16,6 +17,13 @@ export default function RequestPage() {
   const [warnings, setWarnings] = useState<PolicyWarnings | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [role, setRole] = useState<SessionUser["role"] | null>(null);
+
+  useEffect(() => {
+    api<{ user: SessionUser }>("/api/me")
+      .then((data) => setRole(data.user.role))
+      .catch(() => setRole(null));
+  }, []);
 
   const workingDays = useMemo(() => {
     try {
@@ -72,6 +80,7 @@ export default function RequestPage() {
           Warnings do not block the request.
         </p>
       </div>
+      {role === "staff" ? <SicknessCallout /> : null}
       <form onSubmit={onSubmit} className="space-y-4 rounded-2xl bg-white p-4 ring-1 ring-slate-200">
         <fieldset>
           <legend className="text-sm font-medium">Absence type</legend>

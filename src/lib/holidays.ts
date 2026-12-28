@@ -358,12 +358,20 @@ export async function departmentApprovedCalendar(
   departmentId: number,
   year: number,
 ): Promise<HolidayRequest[]> {
+  return departmentCalendar(departmentId, year, ["approved"]);
+}
+
+export async function departmentCalendar(
+  departmentId: number,
+  year: number,
+  statuses: Array<"approved" | "pending"> = ["approved", "pending"],
+): Promise<HolidayRequest[]> {
   const rows = await sql<HolidayRow>(
     `${HOLIDAY_SELECT}
-     where u.department_id = $1 and h.status = 'approved'
+     where u.department_id = $1 and h.status = any($3::text[])
        and extract(year from h.start_date) = $2
      order by h.start_date, u.name`,
-    [departmentId, year],
+    [departmentId, year, statuses],
   );
   return rows.map(mapHoliday);
 }
