@@ -73,7 +73,7 @@ export default function LoginPage() {
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#0e7490]">AquAid Holidays</p>
           <h1 className="mt-2 text-3xl font-semibold">AquAid Holidays</h1>
           <p className="mt-2 text-sm text-slate-600">
-            Request leave, check department cover, and keep sickness records in one place. Built for phones on the
+            Request leave and check department cover in one place. Built for phones on the
             road and desktops in the office.
           </p>
           <div className="mt-4 grid grid-cols-2 gap-2 md:hidden">
