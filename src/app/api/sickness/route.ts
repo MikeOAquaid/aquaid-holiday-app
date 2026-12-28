@@ -1,0 +1,43 @@
+import { error, isResponse, json, requireManager } from "@/lib/http";
+import { createSickness, listSickness } from "@/lib/sickness";
+import type { DayPortion, SicknessCategory } from "@/lib/types";
+
+export async function GET(request: Request) {
+  const user = await requireManager();
+  if (isResponse(user)) return user;
+  const yearParam = new URL(request.url).searchParams.get("year");
+  const year = yearParam ? (Number(yearParam) === 2027 ? 2027 : 2026) : undefined;
+  return json({ records: await listSickness(user.branchId, year) });
+}
+
+export async function POST(request: Request) {
+  const user = await requireManager();
+  if (isResponse(user)) return user;
+  const body = (await request.json().catch(() => null)) as {
+    userId?: number;
+    startDate?: string;
+    endDate?: string | null;
+    ongoing?: boolean;
+    portion?: DayPortion;
+    category?: SicknessCategory;
+    notes?: string;
+    fitNote?: boolean;
+    returnToWork?: boolean;
+  } | null;
+  try {
+    const record = await createSickness(user, {
+      userId: Number(body?.userId),
+      startDate: body?.startDate ?? "",
+      endDate: body?.endDate,
+      ongoing: Boolean(body?.ongoing),
+      portion: body?.portion ?? "full",
+      category: (body?.category ?? "Other") as SicknessCategory,
+      notes: body?.notes,
+      fitNote: Boolean(body?.fitNote),
+      returnToWork: Boolean(body?.returnToWork),
+    });
+    return json({ record }, 201);
+  } catch (err) {
+    return error(err instanceof Error ? err.message : "Could not save the sickness record.");
+  }
+}

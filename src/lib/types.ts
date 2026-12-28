@@ -1,0 +1,118 @@
+export type Role = "staff" | "manager" | "admin";
+export type HolidayStatus = "pending" | "approved" | "declined" | "cancelled";
+export type DayPortion = "full" | "am" | "pm";
+export type SicknessCategory = "Cold/Flu" | "Injury" | "Medical" | "Stomach/Bug" | "Other";
+
+export type SessionUser = {
+  id: number;
+  branchId: number;
+  branchName: string;
+  departmentId: number;
+  departmentName: string;
+  email: string;
+  name: string;
+  role: Role;
+  annualEntitlement: number;
+  active: boolean;
+};
+
+export type Allowance = {
+  year: number;
+  entitlement: number;
+  approved: number;
+  pending: number;
+  remaining: number;
+};
+
+export type HolidayRequest = {
+  id: number;
+  userId: number;
+  userName: string;
+  userEmail: string;
+  departmentId: number;
+  departmentName: string;
+  startDate: string;
+  endDate: string;
+  portion: DayPortion;
+  note: string | null;
+  status: HolidayStatus;
+  workingDays: number;
+  reviewNote: string | null;
+  reviewedAt: string | null;
+  createdAt: string;
+};
+
+export type ClashPerson = {
+  userId: number;
+  name: string;
+  status: "approved" | "pending";
+  startDate: string;
+  endDate: string;
+  portion: DayPortion;
+};
+
+export type ClashDay = {
+  date: string;
+  peopleOff: number;
+  maxOff: number;
+  exceedsLimit: boolean;
+  people: ClashPerson[];
+};
+
+export type ClashReport = {
+  departmentId: number;
+  departmentName: string;
+  maxOffAtOnce: number;
+  hasOverlap: boolean;
+  wouldExceedLimit: boolean;
+  overlappingPeople: ClashPerson[];
+  days: ClashDay[];
+};
+
+export type SicknessRecord = {
+  id: number;
+  userId: number;
+  userName: string;
+  departmentName: string;
+  startDate: string;
+  endDate: string | null;
+  ongoing: boolean;
+  portion: DayPortion;
+  category: SicknessCategory;
+  notes: string | null;
+  fitNote: boolean;
+  returnToWork: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type Department = {
+  id: number;
+  branchId: number;
+  name: string;
+  maxOffAtOnce: number;
+  staffCount: number;
+};
+
+export type StaffMember = {
+  id: number;
+  name: string;
+  email: string;
+  role: Role;
+  departmentId: number;
+  departmentName: string;
+  annualEntitlement: number;
+  active: boolean;
+};
+
+export const SICKNESS_CATEGORIES: SicknessCategory[] = [
+  "Cold/Flu",
+  "Injury",
+  "Medical",
+  "Stomach/Bug",
+  "Other",
+];
+
+export function isManagerRole(role: Role): boolean {
+  return role === "manager" || role === "admin";
+}
