@@ -12,7 +12,10 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     password?: string;
     role?: Role;
     departmentId?: number;
-    annualEntitlement?: number;
+    startDate?: string | null;
+    entitlementOverride?: number | null;
+    jobTitle?: string | null;
+    profileNote?: string | null;
     active?: boolean;
   } | null;
   try {
@@ -22,7 +25,10 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
       password: body?.password,
       role: body?.role ?? "staff",
       departmentId: Number(body?.departmentId),
-      annualEntitlement: Number(body?.annualEntitlement ?? 25),
+      startDate: body?.startDate,
+      entitlementOverride: body?.entitlementOverride,
+      jobTitle: body?.jobTitle,
+      profileNote: body?.profileNote,
       active: body?.active ?? true,
     });
     return json({ staff });

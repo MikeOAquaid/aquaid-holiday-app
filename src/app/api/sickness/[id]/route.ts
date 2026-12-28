@@ -16,6 +16,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     category?: SicknessCategory;
     notes?: string;
     fitNote?: boolean;
+    selfCertification?: boolean;
     returnToWork?: boolean;
   } | null;
   try {
@@ -27,6 +28,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
       category: body?.category ?? existing.category,
       notes: body?.notes ?? existing.notes ?? undefined,
       fitNote: body?.fitNote ?? existing.fitNote,
+      selfCertification: body?.selfCertification ?? existing.selfCertification,
       returnToWork: body?.returnToWork ?? existing.returnToWork,
     });
     return json({ record });

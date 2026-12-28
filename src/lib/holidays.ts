@@ -9,6 +9,15 @@ import {
   rangesOverlap,
   type DayPortion,
 } from "./calendar";
+import {
+  POLICY_NOTE,
+  entitlementFromStartDate,
+  julyCapWarning,
+  julyWorkingDays,
+  noticeWarning,
+  todayIso,
+  type AbsenceType,
+} from "./policy";
 import type {
   Allowance,
   ClashDay,
@@ -16,6 +25,7 @@ import type {
   ClashReport,
   HolidayRequest,
   HolidayStatus,
+  PolicyWarnings,
   SessionUser,
 } from "./types";
 
@@ -29,6 +39,7 @@ type HolidayRow = {
   start_date: string;
   end_date: string;
   portion: DayPortion;
+  absence_type: AbsenceType;
   note: string | null;
   status: HolidayStatus;
   working_days: string | number;
@@ -41,7 +52,7 @@ const HOLIDAY_SELECT = `
   select h.id, h.user_id, u.name as user_name, u.email as user_email,
          u.department_id, d.name as department_name,
          h.start_date::text as start_date, h.end_date::text as end_date,
-         h.portion, h.note, h.status, h.working_days, h.review_note,
+         h.portion, h.absence_type, h.note, h.status, h.working_days, h.review_note,
          h.reviewed_at::text as reviewed_at, h.created_at::text as created_at
   from holiday_requests h
   join users u on u.id = h.user_id
@@ -59,6 +70,7 @@ export function mapHoliday(row: HolidayRow): HolidayRequest {
     startDate: row.start_date,
     endDate: row.end_date,
     portion: row.portion,
+    absenceType: row.absence_type === "appointment" ? "appointment" : "holiday",
     note: row.note,
     status: row.status,
     workingDays: Number(row.working_days),
@@ -89,6 +101,7 @@ export async function getHoliday(id: number): Promise<HolidayRequest | null> {
 }
 
 export async function allowanceFor(user: SessionUser, year: number): Promise<Allowance> {
+  const tier = entitlementFromStartDate(user.startDate, year, user.entitlementOverride);
   const rows = await sql<{ status: HolidayStatus; working_days: string | number }>(
     `select status, working_days from holiday_requests
      where user_id = $1 and extract(year from start_date) = $2
@@ -103,20 +116,84 @@ export async function allowanceFor(user: SessionUser, year: number): Promise<All
     .reduce((sum, r) => sum + Number(r.working_days), 0);
   return {
     year,
-    entitlement: user.annualEntitlement,
+    entitlement: tier.allowance,
     approved,
     pending,
-    remaining: Number((user.annualEntitlement - approved - pending).toFixed(1)),
+    remaining: Number((tier.allowance - approved - pending).toFixed(1)),
+    startDate: user.startDate,
+    serviceTier: tier.tierLabel,
+    calculatedDays: tier.calculatedDays,
+    overrideDays: tier.overrideDays,
+    policyNote: POLICY_NOTE,
+  };
+}
+
+export async function julyDaysForUser(
+  userId: number,
+  year: number,
+  extra?: { startDate: string; endDate: string; portion: DayPortion; excludeId?: number },
+): Promise<number> {
+  const rows = await sql<{
+    id: number;
+    start_date: string;
+    end_date: string;
+    portion: DayPortion;
+  }>(
+    `select id, start_date::text as start_date, end_date::text as end_date, portion
+     from holiday_requests
+     where user_id = $1 and status in ('pending', 'approved')
+       and extract(year from start_date) = $2`,
+    [userId, year],
+  );
+  let total = 0;
+  for (const row of rows) {
+    if (extra?.excludeId && row.id === extra.excludeId) continue;
+    total += julyWorkingDays(row.start_date, row.end_date, row.portion, year);
+  }
+  if (extra) total += julyWorkingDays(extra.startDate, extra.endDate, extra.portion, year);
+  return Number(total.toFixed(1));
+}
+
+export async function policyWarningsFor(
+  holiday: Pick<HolidayRequest, "userId" | "startDate" | "endDate" | "portion" | "absenceType" | "createdAt" | "id">,
+  requestedOn?: string,
+): Promise<PolicyWarnings> {
+  const year = holidayYearOf(holiday.startDate);
+  const requested = (requestedOn ?? holiday.createdAt).slice(0, 10);
+  const julyDays = await julyDaysForUser(holiday.userId, year, {
+    startDate: holiday.startDate,
+    endDate: holiday.endDate,
+    portion: holiday.portion,
+    excludeId: holiday.id,
+  });
+  return {
+    notice: noticeWarning(holiday.startDate, requested, holiday.absenceType),
+    july: julyCapWarning(julyDays),
+    julyDays,
+  };
+}
+
+export async function previewPolicyWarnings(
+  user: SessionUser,
+  input: { startDate: string; endDate: string; portion: DayPortion; absenceType: AbsenceType },
+): Promise<PolicyWarnings> {
+  const year = holidayYearOf(input.startDate);
+  const julyDays = await julyDaysForUser(user.id, year, input);
+  return {
+    notice: noticeWarning(input.startDate, todayIso(), input.absenceType),
+    july: julyCapWarning(julyDays),
+    julyDays,
   };
 }
 
 export async function createHolidayRequest(
   user: SessionUser,
-  input: { startDate: string; endDate: string; portion: DayPortion; note?: string },
-): Promise<HolidayRequest> {
+  input: { startDate: string; endDate: string; portion: DayPortion; absenceType?: AbsenceType; note?: string },
+): Promise<HolidayRequest & { warnings: PolicyWarnings }> {
   const startDate = input.startDate;
   const endDate = input.endDate;
   const portion = input.portion;
+  const absenceType = input.absenceType === "appointment" ? "appointment" : "holiday";
   if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate) || !/^\d{4}-\d{2}-\d{2}$/.test(endDate)) {
     throw new Error("Enter valid start and end dates.");
   }
@@ -150,14 +227,14 @@ export async function createHolidayRequest(
   }
 
   const inserted = await sql<{ id: number }>(
-    `insert into holiday_requests (user_id, start_date, end_date, portion, note, status, working_days)
-     values ($1, $2, $3, $4, $5, 'pending', $6)
+    `insert into holiday_requests (user_id, start_date, end_date, portion, absence_type, note, status, working_days)
+     values ($1, $2, $3, $4, $5, $6, 'pending', $7)
      returning id`,
-    [user.id, startDate, endDate, portion, input.note?.trim() || null, workingDays],
+    [user.id, startDate, endDate, portion, absenceType, input.note?.trim() || null, workingDays],
   );
   const created = await getHoliday(inserted[0].id);
   if (!created) throw new Error("Could not save the holiday request.");
-  return created;
+  return { ...created, warnings: await policyWarningsFor(created) };
 }
 
 export async function cancelHolidayRequest(user: SessionUser, id: number): Promise<void> {
@@ -167,7 +244,9 @@ export async function cancelHolidayRequest(user: SessionUser, id: number): Promi
   await sql(`update holiday_requests set status = 'cancelled' where id = $1`, [id]);
 }
 
-export async function listPendingApprovals(branchId: number): Promise<Array<HolidayRequest & { clash: ClashReport }>> {
+export async function listPendingApprovals(
+  branchId: number,
+): Promise<Array<HolidayRequest & { clash: ClashReport; warnings: PolicyWarnings }>> {
   const rows = await sql<HolidayRow>(
     `${HOLIDAY_SELECT}
      where u.branch_id = $1 and h.status = 'pending'
@@ -177,7 +256,11 @@ export async function listPendingApprovals(branchId: number): Promise<Array<Holi
   const holidays = rows.map(mapHoliday);
   const withClash = [];
   for (const holiday of holidays) {
-    withClash.push({ ...holiday, clash: await clashReportFor(holiday) });
+    withClash.push({
+      ...holiday,
+      clash: await clashReportFor(holiday),
+      warnings: await policyWarningsFor(holiday),
+    });
   }
   return withClash;
 }

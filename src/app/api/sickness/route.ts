@@ -22,6 +22,7 @@ export async function POST(request: Request) {
     category?: SicknessCategory;
     notes?: string;
     fitNote?: boolean;
+    selfCertification?: boolean;
     returnToWork?: boolean;
   } | null;
   try {
@@ -34,6 +35,7 @@ export async function POST(request: Request) {
       category: (body?.category ?? "Other") as SicknessCategory,
       notes: body?.notes,
       fitNote: Boolean(body?.fitNote),
+      selfCertification: Boolean(body?.selfCertification),
       returnToWork: Boolean(body?.returnToWork),
     });
     return json({ record }, 201);

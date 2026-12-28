@@ -1,6 +1,7 @@
 export type Role = "staff" | "manager" | "admin";
 export type HolidayStatus = "pending" | "approved" | "declined" | "cancelled";
 export type DayPortion = "full" | "am" | "pm";
+export type AbsenceType = "holiday" | "appointment";
 export type SicknessCategory = "Cold/Flu" | "Injury" | "Medical" | "Stomach/Bug" | "Other";
 
 export type SessionUser = {
@@ -13,6 +14,10 @@ export type SessionUser = {
   name: string;
   role: Role;
   annualEntitlement: number;
+  startDate: string | null;
+  entitlementOverride: number | null;
+  jobTitle: string | null;
+  profileNote: string | null;
   active: boolean;
 };
 
@@ -22,6 +27,17 @@ export type Allowance = {
   approved: number;
   pending: number;
   remaining: number;
+  startDate: string | null;
+  serviceTier: string;
+  calculatedDays: number;
+  overrideDays: number | null;
+  policyNote: string;
+};
+
+export type PolicyWarnings = {
+  notice: string | null;
+  july: string | null;
+  julyDays: number;
 };
 
 export type HolidayRequest = {
@@ -34,6 +50,7 @@ export type HolidayRequest = {
   startDate: string;
   endDate: string;
   portion: DayPortion;
+  absenceType: AbsenceType;
   note: string | null;
   status: HolidayStatus;
   workingDays: number;
@@ -81,7 +98,9 @@ export type SicknessRecord = {
   category: SicknessCategory;
   notes: string | null;
   fitNote: boolean;
+  selfCertification: boolean;
   returnToWork: boolean;
+  fitNoteRequired: boolean;
   createdAt: string;
   updatedAt: string;
 };
@@ -102,6 +121,13 @@ export type StaffMember = {
   departmentId: number;
   departmentName: string;
   annualEntitlement: number;
+  startDate: string | null;
+  entitlementOverride: number | null;
+  jobTitle: string | null;
+  profileNote: string | null;
+  serviceTier: string;
+  calculatedDays: number;
+  allowance: number;
   active: boolean;
 };
 

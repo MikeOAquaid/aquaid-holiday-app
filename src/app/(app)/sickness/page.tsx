@@ -15,6 +15,7 @@ const emptyForm = {
   category: "Cold/Flu" as SicknessCategory,
   notes: "",
   fitNote: false,
+  selfCertification: false,
   returnToWork: false,
 };
 
@@ -76,6 +77,7 @@ export default function SicknessPage() {
       category: record.category,
       notes: record.notes ?? "",
       fitNote: record.fitNote,
+      selfCertification: record.selfCertification,
       returnToWork: record.returnToWork,
     });
   }
@@ -85,7 +87,9 @@ export default function SicknessPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-2xl font-semibold">Sickness management</h2>
-          <p className="text-sm text-slate-600">Visible to managers only. Sickness never uses holiday entitlement.</p>
+          <p className="text-sm text-slate-600">
+            Visible to managers only. Sickness never uses holiday entitlement. Multi-day absences need a daily update by 13:00.
+          </p>
         </div>
         <YearSwitch year={year} onChange={setYear} />
       </div>
@@ -159,7 +163,15 @@ export default function SicknessPage() {
         </label>
         <label className="flex items-center gap-2 text-sm font-medium">
           <input type="checkbox" checked={form.fitNote} onChange={(e) => setForm({ ...form, fitNote: e.target.checked })} />
-          Fit note received
+          Fit Note received
+        </label>
+        <label className="flex items-center gap-2 text-sm font-medium">
+          <input
+            type="checkbox"
+            checked={form.selfCertification}
+            onChange={(e) => setForm({ ...form, selfCertification: e.target.checked })}
+          />
+          Self-certification completed
         </label>
         <label className="flex items-center gap-2 text-sm font-medium">
           <input
@@ -167,8 +179,11 @@ export default function SicknessPage() {
             checked={form.returnToWork}
             onChange={(e) => setForm({ ...form, returnToWork: e.target.checked })}
           />
-          Return-to-work done
+          Return-to-work discussion completed
         </label>
+        <p className="rounded-xl bg-[#e6f4f7] px-3 py-2 text-sm md:col-span-2">
+          Policy reminder: for multi-day sickness, staff should update their manager every day by 13:00. A Fit Note is required when absence spans more than 7 calendar days.
+        </p>
         <label className="text-sm font-medium md:col-span-2">
           Notes
           <textarea
@@ -195,9 +210,14 @@ export default function SicknessPage() {
                   {formatUkDate(record.startDate)}
                   {record.ongoing ? " – ongoing" : record.endDate ? ` – ${formatUkDate(record.endDate)}` : ""}
                 </p>
+                {record.fitNoteRequired ? (
+                  <p className="mt-2 inline-flex rounded-full bg-rose-50 px-2 py-1 text-xs font-semibold text-rose-800 ring-1 ring-rose-200">
+                    Fit Note required (&gt;7 days)
+                  </p>
+                ) : null}
                 {record.notes ? <p className="mt-1 text-sm text-slate-500">{record.notes}</p> : null}
                 <p className="mt-1 text-xs text-slate-500">
-                  Fit note: {record.fitNote ? "yes" : "no"} · Return to work: {record.returnToWork ? "yes" : "no"}
+                  Fit note: {record.fitNote ? "yes" : "no"} · Self-certification: {record.selfCertification ? "yes" : "no"} · Return to work: {record.returnToWork ? "yes" : "no"}
                 </p>
               </div>
               <button type="button" onClick={() => edit(record)} className="tap rounded-lg px-3 text-sm font-semibold ring-1 ring-slate-200">

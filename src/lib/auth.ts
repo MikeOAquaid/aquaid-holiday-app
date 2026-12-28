@@ -17,6 +17,10 @@ type UserRow = {
   name: string;
   role: Role;
   annual_entitlement: string | number;
+  start_date: string | null;
+  entitlement_override: string | number | null;
+  job_title: string | null;
+  profile_note: string | null;
   active: boolean;
 };
 
@@ -43,13 +47,18 @@ export function toSessionUser(row: UserRow): SessionUser {
     name: row.name,
     role: row.role,
     annualEntitlement: Number(row.annual_entitlement),
+    startDate: row.start_date,
+    entitlementOverride: row.entitlement_override == null ? null : Number(row.entitlement_override),
+    jobTitle: row.job_title,
+    profileNote: row.profile_note,
     active: row.active,
   };
 }
 
 const USER_SELECT = `
   select u.id, u.branch_id, b.name as branch_name, u.department_id, d.name as department_name,
-         u.email, u.name, u.role, u.annual_entitlement, u.active
+         u.email, u.name, u.role, u.annual_entitlement, u.start_date::text as start_date,
+         u.entitlement_override, u.job_title, u.profile_note, u.active
   from users u
   join branches b on b.id = u.branch_id
   join departments d on d.id = u.department_id
@@ -58,7 +67,8 @@ const USER_SELECT = `
 export async function findUserByEmail(email: string): Promise<(UserRow & { password_hash: string }) | null> {
   const rows = await sql<UserRow & { password_hash: string }>(
     `select u.id, u.branch_id, b.name as branch_name, u.department_id, d.name as department_name,
-            u.email, u.name, u.role, u.annual_entitlement, u.active, u.password_hash
+            u.email, u.name, u.role, u.annual_entitlement, u.start_date::text as start_date,
+            u.entitlement_override, u.job_title, u.profile_note, u.active, u.password_hash
      from users u
      join branches b on b.id = u.branch_id
      join departments d on d.id = u.department_id

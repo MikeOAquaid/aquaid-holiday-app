@@ -1,5 +1,6 @@
 import { sql } from "./db";
 import { holidayYearOf, isSupportedHolidayYear, type DayPortion } from "./calendar";
+import { fitNoteRequired } from "./policy";
 import type { SessionUser, SicknessCategory, SicknessRecord } from "./types";
 import { SICKNESS_CATEGORIES } from "./types";
 
@@ -15,6 +16,7 @@ type SicknessRow = {
   category: SicknessCategory;
   notes: string | null;
   fit_note: boolean;
+  self_certification: boolean;
   return_to_work: boolean;
   created_at: string;
   updated_at: string;
@@ -23,7 +25,7 @@ type SicknessRow = {
 const SELECT = `
   select s.id, s.user_id, u.name as user_name, d.name as department_name,
          s.start_date::text as start_date, s.end_date::text as end_date, s.ongoing,
-         s.portion, s.category, s.notes, s.fit_note, s.return_to_work,
+         s.portion, s.category, s.notes, s.fit_note, s.self_certification, s.return_to_work,
          s.created_at::text as created_at, s.updated_at::text as updated_at
   from sickness_records s
   join users u on u.id = s.user_id
@@ -43,7 +45,9 @@ function mapRow(row: SicknessRow): SicknessRecord {
     category: row.category,
     notes: row.notes,
     fitNote: row.fit_note,
+    selfCertification: row.self_certification,
     returnToWork: row.return_to_work,
+    fitNoteRequired: fitNoteRequired(row.start_date, row.end_date, row.ongoing),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -106,6 +110,7 @@ export async function createSickness(
     category: SicknessCategory;
     notes?: string;
     fitNote: boolean;
+    selfCertification: boolean;
     returnToWork: boolean;
   },
 ): Promise<SicknessRecord> {
@@ -117,8 +122,8 @@ export async function createSickness(
   if (!staff[0] || staff[0].branch_id !== manager.branchId) throw new Error("Staff member not found.");
   const inserted = await sql<{ id: number }>(
     `insert into sickness_records
-      (user_id, start_date, end_date, ongoing, portion, category, notes, fit_note, return_to_work, created_by)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+      (user_id, start_date, end_date, ongoing, portion, category, notes, fit_note, self_certification, return_to_work, created_by)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
      returning id`,
     [
       input.userId,
@@ -129,6 +134,7 @@ export async function createSickness(
       input.category,
       input.notes?.trim() || null,
       input.fitNote,
+      input.selfCertification,
       input.returnToWork,
       manager.id,
     ],
@@ -149,6 +155,7 @@ export async function updateSickness(
     category: SicknessCategory;
     notes?: string;
     fitNote: boolean;
+    selfCertification: boolean;
     returnToWork: boolean;
   },
 ): Promise<SicknessRecord> {
@@ -160,7 +167,7 @@ export async function updateSickness(
   await sql(
     `update sickness_records
      set start_date = $2, end_date = $3, ongoing = $4, portion = $5, category = $6,
-         notes = $7, fit_note = $8, return_to_work = $9, updated_at = now()
+         notes = $7, fit_note = $8, self_certification = $9, return_to_work = $10, updated_at = now()
      where id = $1`,
     [
       id,
@@ -171,6 +178,7 @@ export async function updateSickness(
       input.category,
       input.notes?.trim() || null,
       input.fitNote,
+      input.selfCertification,
       input.returnToWork,
     ],
   );
@@ -180,7 +188,7 @@ export async function updateSickness(
 }
 
 export function sicknessCoversDate(record: SicknessRecord, date: string, today: string): boolean {
-  const end = record.ongoing || !record.endDate ? today > date ? today : date : record.endDate;
+  const end = record.ongoing || !record.endDate ? (today > date ? today : date) : record.endDate;
   const effectiveEnd = record.ongoing || !record.endDate ? "9999-12-31" : record.endDate;
   return record.startDate <= date && effectiveEnd >= date && end >= record.startDate;
 }

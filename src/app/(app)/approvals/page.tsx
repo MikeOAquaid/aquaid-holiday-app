@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { api, portionLabel } from "@/lib/client";
+import { absenceTypeLabel, api, portionLabel } from "@/lib/client";
 import { formatUkDate } from "@/lib/calendar";
-import type { ClashReport, HolidayRequest } from "@/lib/types";
+import type { ClashReport, HolidayRequest, PolicyWarnings } from "@/lib/types";
 
-type Approval = HolidayRequest & { clash: ClashReport };
+type Approval = HolidayRequest & { clash: ClashReport; warnings: PolicyWarnings };
 
 export default function ApprovalsPage() {
   const [approvals, setApprovals] = useState<Approval[]>([]);
@@ -39,7 +39,7 @@ export default function ApprovalsPage() {
       <div>
         <h2 className="text-2xl font-semibold">Approvals queue</h2>
         <p className="text-sm text-slate-600">
-          Each request shows who else in the same department is already off or waiting on overlapping dates.
+          Policy V2.1: only one person per department may be off at any time. Warnings can be overridden.
         </p>
       </div>
       {error ? <p className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-800">{error}</p> : null}
@@ -53,8 +53,8 @@ export default function ApprovalsPage() {
             <h3 className="text-lg font-semibold">{item.userName}</h3>
             <p className="text-sm text-slate-600">
               {formatUkDate(item.startDate)}
-              {item.endDate !== item.startDate ? ` – ${formatUkDate(item.endDate)}` : ""} · {portionLabel(item.portion)} ·{" "}
-              {item.workingDays} day{item.workingDays === 1 ? "" : "s"}
+              {item.endDate !== item.startDate ? ` – ${formatUkDate(item.endDate)}` : ""} · {absenceTypeLabel(item.absenceType)} ·{" "}
+              {portionLabel(item.portion)} · {item.workingDays} day{item.workingDays === 1 ? "" : "s"}
             </p>
             {item.note ? <p className="mt-1 text-sm text-slate-500">{item.note}</p> : null}
           </div>
@@ -85,6 +85,12 @@ export default function ApprovalsPage() {
               No department overlap on these dates. Limit is {item.clash.maxOffAtOnce} off at once.
             </p>
           )}
+          {item.warnings.notice ? (
+            <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-950 ring-1 ring-amber-200">{item.warnings.notice}</p>
+          ) : null}
+          {item.warnings.july ? (
+            <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-950 ring-1 ring-amber-200">{item.warnings.july}</p>
+          ) : null}
           <textarea
             className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
             rows={2}

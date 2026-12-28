@@ -20,6 +20,10 @@ export function portionLabel(portion: string): string {
   return "Full day";
 }
 
+export function absenceTypeLabel(absenceType: string): string {
+  return absenceType === "appointment" ? "Appointment / Personal Day" : "Holiday";
+}
+
 export function statusClass(status: string): string {
   if (status === "approved") return "bg-teal-50 text-teal-800 ring-teal-200";
   if (status === "pending") return "bg-amber-50 text-amber-900 ring-amber-200";

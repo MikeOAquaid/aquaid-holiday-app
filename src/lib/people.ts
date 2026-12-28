@@ -1,5 +1,6 @@
 import { hashPassword } from "./auth";
 import { sql } from "./db";
+import { entitlementFromStartDate } from "./policy";
 import type { Department, Role, SessionUser, StaffMember } from "./types";
 
 export async function listDepartments(branchId: number): Promise<Department[]> {
@@ -28,7 +29,7 @@ export async function listDepartments(branchId: number): Promise<Department[]> {
   }));
 }
 
-export async function listStaff(branchId: number): Promise<StaffMember[]> {
+export async function listStaff(branchId: number, year = 2027): Promise<StaffMember[]> {
   const rows = await sql<{
     id: number;
     name: string;
@@ -37,26 +38,42 @@ export async function listStaff(branchId: number): Promise<StaffMember[]> {
     department_id: number;
     department_name: string;
     annual_entitlement: string | number;
+    start_date: string | null;
+    entitlement_override: string | number | null;
+    job_title: string | null;
+    profile_note: string | null;
     active: boolean;
   }>(
     `select u.id, u.name, u.email, u.role, u.department_id, d.name as department_name,
-            u.annual_entitlement, u.active
+            u.annual_entitlement, u.start_date::text as start_date, u.entitlement_override,
+            u.job_title, u.profile_note, u.active
      from users u
      join departments d on d.id = u.department_id
      where u.branch_id = $1
      order by u.active desc, d.name, u.name`,
     [branchId],
   );
-  return rows.map((row) => ({
-    id: row.id,
-    name: row.name,
-    email: row.email,
-    role: row.role,
-    departmentId: row.department_id,
-    departmentName: row.department_name,
-    annualEntitlement: Number(row.annual_entitlement),
-    active: row.active,
-  }));
+  return rows.map((row) => {
+    const override = row.entitlement_override == null ? null : Number(row.entitlement_override);
+    const tier = entitlementFromStartDate(row.start_date, year, override);
+    return {
+      id: row.id,
+      name: row.name,
+      email: row.email,
+      role: row.role,
+      departmentId: row.department_id,
+      departmentName: row.department_name,
+      annualEntitlement: tier.allowance,
+      startDate: row.start_date,
+      entitlementOverride: override,
+      jobTitle: row.job_title,
+      profileNote: row.profile_note,
+      serviceTier: tier.tierLabel,
+      calculatedDays: tier.calculatedDays,
+      allowance: tier.allowance,
+      active: row.active,
+    };
+  });
 }
 
 export async function createDepartment(branchId: number, name: string, maxOffAtOnce: number): Promise<Department> {
@@ -118,20 +135,30 @@ export async function deleteDepartment(branchId: number, id: number): Promise<vo
   if (!deleted[0]) throw new Error("Department not found.");
 }
 
-export async function createStaff(
-  actor: SessionUser,
-  input: {
-    name: string;
-    email: string;
-    password: string;
-    role: Role;
-    departmentId: number;
-    annualEntitlement: number;
-  },
-): Promise<StaffMember> {
+type StaffInput = {
+  name: string;
+  email: string;
+  password?: string;
+  role: Role;
+  departmentId: number;
+  startDate?: string | null;
+  entitlementOverride?: number | null;
+  jobTitle?: string | null;
+  profileNote?: string | null;
+  annualEntitlement?: number;
+  active?: boolean;
+};
+
+function normaliseDate(value?: string | null): string | null {
+  if (!value) return null;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new Error("Start date must be YYYY-MM-DD.");
+  return value;
+}
+
+export async function createStaff(actor: SessionUser, input: StaffInput): Promise<StaffMember> {
   if (!input.name.trim()) throw new Error("Enter a name.");
   if (!input.email.includes("@")) throw new Error("Enter a valid email.");
-  if (input.password.length < 8) throw new Error("Password must be at least 8 characters.");
+  if (!input.password || input.password.length < 8) throw new Error("Password must be at least 8 characters.");
   if (actor.role !== "admin" && input.role === "admin") {
     throw new Error("Only admins can create admin accounts.");
   }
@@ -140,11 +167,19 @@ export async function createStaff(
     actor.branchId,
   ]);
   if (!dept[0]) throw new Error("Choose a department in this branch.");
+  const startDate = normaliseDate(input.startDate);
+  const override =
+    input.entitlementOverride == null || input.entitlementOverride === ("" as unknown)
+      ? null
+      : Number(input.entitlementOverride);
+  const tier = entitlementFromStartDate(startDate, 2027, override);
   const passwordHash = await hashPassword(input.password);
   try {
     await sql(
-      `insert into users (branch_id, department_id, email, password_hash, name, role, annual_entitlement, active)
-       values ($1, $2, $3, $4, $5, $6, $7, true)`,
+      `insert into users (
+         branch_id, department_id, email, password_hash, name, role, annual_entitlement,
+         start_date, entitlement_override, job_title, profile_note, active
+       ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, true)`,
       [
         actor.branchId,
         input.departmentId,
@@ -152,7 +187,11 @@ export async function createStaff(
         passwordHash,
         input.name.trim(),
         input.role,
-        input.annualEntitlement,
+        tier.allowance,
+        startDate,
+        override,
+        input.jobTitle?.trim() || null,
+        input.profileNote?.trim() || null,
       ],
     );
   } catch {
@@ -164,19 +203,7 @@ export async function createStaff(
   return created;
 }
 
-export async function updateStaff(
-  actor: SessionUser,
-  id: number,
-  input: {
-    name: string;
-    email: string;
-    password?: string;
-    role: Role;
-    departmentId: number;
-    annualEntitlement: number;
-    active: boolean;
-  },
-): Promise<StaffMember> {
+export async function updateStaff(actor: SessionUser, id: number, input: StaffInput & { active: boolean }): Promise<StaffMember> {
   const existing = await sql<{ id: number; role: Role; branch_id: number }>(
     "select id, role, branch_id from users where id = $1",
     [id],
@@ -192,10 +219,17 @@ export async function updateStaff(
   ]);
   if (!dept[0]) throw new Error("Choose a department in this branch.");
   if (input.password && input.password.length < 8) throw new Error("Password must be at least 8 characters.");
+  const startDate = normaliseDate(input.startDate);
+  const override =
+    input.entitlementOverride == null || Number.isNaN(Number(input.entitlementOverride))
+      ? null
+      : Number(input.entitlementOverride);
+  const tier = entitlementFromStartDate(startDate, 2027, override);
 
   await sql(
     `update users
-     set name = $2, email = $3, role = $4, department_id = $5, annual_entitlement = $6, active = $7
+     set name = $2, email = $3, role = $4, department_id = $5, annual_entitlement = $6, active = $7,
+         start_date = $8, entitlement_override = $9, job_title = $10, profile_note = $11
      where id = $1`,
     [
       id,
@@ -203,8 +237,12 @@ export async function updateStaff(
       input.email.trim().toLowerCase(),
       input.role,
       input.departmentId,
-      input.annualEntitlement,
+      tier.allowance,
       input.active,
+      startDate,
+      override,
+      input.jobTitle?.trim() || null,
+      input.profileNote?.trim() || null,
     ],
   );
   if (input.password) {

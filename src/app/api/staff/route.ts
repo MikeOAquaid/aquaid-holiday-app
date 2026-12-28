@@ -2,10 +2,11 @@ import { error, isResponse, json, requireManager } from "@/lib/http";
 import { createStaff, listStaff } from "@/lib/people";
 import type { Role } from "@/lib/types";
 
-export async function GET() {
+export async function GET(request: Request) {
   const user = await requireManager();
   if (isResponse(user)) return user;
-  return json({ staff: await listStaff(user.branchId) });
+  const year = Number(new URL(request.url).searchParams.get("year") ?? "2027") === 2026 ? 2026 : 2027;
+  return json({ staff: await listStaff(user.branchId, year), year });
 }
 
 export async function POST(request: Request) {
@@ -17,7 +18,10 @@ export async function POST(request: Request) {
     password?: string;
     role?: Role;
     departmentId?: number;
-    annualEntitlement?: number;
+    startDate?: string | null;
+    entitlementOverride?: number | null;
+    jobTitle?: string | null;
+    profileNote?: string | null;
   } | null;
   try {
     const staff = await createStaff(user, {
@@ -26,7 +30,10 @@ export async function POST(request: Request) {
       password: body?.password ?? "",
       role: body?.role ?? "staff",
       departmentId: Number(body?.departmentId),
-      annualEntitlement: Number(body?.annualEntitlement ?? 25),
+      startDate: body?.startDate,
+      entitlementOverride: body?.entitlementOverride,
+      jobTitle: body?.jobTitle,
+      profileNote: body?.profileNote,
     });
     return json({ staff }, 201);
   } catch (err) {

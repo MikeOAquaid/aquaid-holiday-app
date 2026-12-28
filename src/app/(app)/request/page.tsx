@@ -1,16 +1,19 @@
 "use client";
 
-import { FormEvent, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/client";
 import { countWorkingDays, type DayPortion } from "@/lib/calendar";
+import type { AbsenceType, PolicyWarnings } from "@/lib/types";
 
 export default function RequestPage() {
   const router = useRouter();
-  const [startDate, setStartDate] = useState("2027-01-21");
-  const [endDate, setEndDate] = useState("2027-01-21");
+  const [startDate, setStartDate] = useState("2027-03-15");
+  const [endDate, setEndDate] = useState("2027-03-15");
   const [portion, setPortion] = useState<DayPortion>("full");
+  const [absenceType, setAbsenceType] = useState<AbsenceType>("holiday");
   const [note, setNote] = useState("");
+  const [warnings, setWarnings] = useState<PolicyWarnings | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -23,6 +26,20 @@ export default function RequestPage() {
     }
   }, [startDate, endDate, portion]);
 
+  useEffect(() => {
+    if (!startDate || !endDate || endDate < startDate) return;
+    const params = new URLSearchParams({
+      preview: "1",
+      startDate,
+      endDate,
+      portion: startDate === endDate ? portion : "full",
+      absenceType,
+    });
+    api<{ warnings: PolicyWarnings }>(`/api/holidays?${params}`)
+      .then((data) => setWarnings(data.warnings))
+      .catch(() => setWarnings(null));
+  }, [startDate, endDate, portion, absenceType]);
+
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
     setBusy(true);
@@ -34,6 +51,7 @@ export default function RequestPage() {
           startDate,
           endDate,
           portion: startDate === endDate ? portion : "full",
+          absenceType,
           note,
         }),
       });
@@ -48,12 +66,35 @@ export default function RequestPage() {
   return (
     <div className="mx-auto max-w-xl space-y-4">
       <div>
-        <h2 className="text-2xl font-semibold">Request holiday</h2>
+        <h2 className="text-2xl font-semibold">Request time off</h2>
         <p className="text-sm text-slate-600">
-          Working days are Monday to Friday, excluding England & Wales bank holidays. Half days count as 0.5.
+          Type 1 Holiday needs 4 weeks&apos; notice. Type 2 Appointment / Personal Day needs 1 week&apos;s notice.
+          Warnings do not block the request.
         </p>
       </div>
       <form onSubmit={onSubmit} className="space-y-4 rounded-2xl bg-white p-4 ring-1 ring-slate-200">
+        <fieldset>
+          <legend className="text-sm font-medium">Absence type</legend>
+          <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {(
+              [
+                ["holiday", "Type 1: Holiday"],
+                ["appointment", "Type 2: Appointment / Personal Day"],
+              ] as Array<[AbsenceType, string]>
+            ).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                onClick={() => setAbsenceType(value)}
+                className={`tap rounded-xl px-3 text-sm font-semibold ring-1 ${
+                  absenceType === value ? "bg-[#0b3a4a] text-white ring-[#0b3a4a]" : "bg-white ring-slate-200"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </fieldset>
         <label className="block text-sm font-medium">
           Start date
           <input
@@ -107,6 +148,8 @@ export default function RequestPage() {
         <p className="rounded-xl bg-[#e6f4f7] px-3 py-2 text-sm">
           This request uses <strong>{workingDays}</strong> working day{workingDays === 1 ? "" : "s"}.
         </p>
+        {warnings?.notice ? <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-950">{warnings.notice}</p> : null}
+        {warnings?.july ? <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-950">{warnings.july}</p> : null}
         {error ? <p className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-800">{error}</p> : null}
         <button
           type="submit"

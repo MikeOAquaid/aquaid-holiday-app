@@ -1,12 +1,13 @@
 import { hashPassword } from "./auth";
 import { BANK_HOLIDAYS } from "./bank-holidays";
 import { countWorkingDays, type DayPortion } from "./calendar";
+import { entitlementFromStartDate } from "./policy";
 
 type Query = <T = Record<string, unknown>>(text: string, params?: unknown[]) => Promise<T[]>;
 
 const DEPARTMENTS = [
   { name: "Administration", maxOff: 1 },
-  { name: "Route Managers", maxOff: 2 },
+  { name: "Route Managers", maxOff: 1 },
   { name: "Installers", maxOff: 1 },
   { name: "Sales", maxOff: 1 },
 ] as const;
@@ -17,89 +18,142 @@ type SeedUser = {
   password: string;
   role: "staff" | "manager" | "admin";
   department: (typeof DEPARTMENTS)[number]["name"];
-  entitlement: number;
+  startDate: string;
+  jobTitle?: string;
+  profileNote?: string;
 };
 
 const USERS: SeedUser[] = [
   {
-    name: "Helen Cartwright",
-    email: "helen.cartwright@aquaid.test",
+    name: "Michael O'Donoghue",
+    email: "michael.odonoghue@aquaid.test",
     password: "AquAidAdmin1",
     role: "admin",
     department: "Administration",
-    entitlement: 28,
+    startDate: "2004-01-01",
   },
   {
-    name: "James Cole",
-    email: "james.cole@aquaid.test",
+    name: "Andrew Sutherland",
+    email: "andrew.sutherland@aquaid.test",
     password: "AquAidManager1",
     role: "manager",
     department: "Administration",
-    entitlement: 28,
+    startDate: "2011-08-10",
   },
   {
-    name: "Liam Harper",
-    email: "liam.harper@aquaid.test",
-    password: "AquAidStaff1",
-    role: "staff",
-    department: "Route Managers",
-    entitlement: 25,
-  },
-  {
-    name: "Noah Bennett",
-    email: "noah.bennett@aquaid.test",
-    password: "AquAidStaff1",
-    role: "staff",
-    department: "Route Managers",
-    entitlement: 25,
-  },
-  {
-    name: "Olivia Grant",
-    email: "olivia.grant@aquaid.test",
-    password: "AquAidStaff1",
-    role: "staff",
-    department: "Route Managers",
-    entitlement: 25,
-  },
-  {
-    name: "Amelia Shaw",
-    email: "amelia.shaw@aquaid.test",
-    password: "AquAidStaff1",
-    role: "staff",
-    department: "Installers",
-    entitlement: 25,
-  },
-  {
-    name: "Harry Quinn",
-    email: "harry.quinn@aquaid.test",
-    password: "AquAidStaff1",
-    role: "staff",
-    department: "Installers",
-    entitlement: 25,
-  },
-  {
-    name: "Isla Morgan",
-    email: "isla.morgan@aquaid.test",
-    password: "AquAidStaff1",
-    role: "staff",
-    department: "Sales",
-    entitlement: 25,
-  },
-  {
-    name: "Ethan Brooks",
-    email: "ethan.brooks@aquaid.test",
-    password: "AquAidStaff1",
-    role: "staff",
-    department: "Sales",
-    entitlement: 22,
-  },
-  {
-    name: "Freya Walsh",
-    email: "freya.walsh@aquaid.test",
+    name: "Tracey Smith",
+    email: "tracey.smith@aquaid.test",
     password: "AquAidStaff1",
     role: "staff",
     department: "Administration",
-    entitlement: 25,
+    startDate: "2009-08-04",
+  },
+  {
+    name: "Joanne Thornton-Cartwright",
+    email: "joanne.thornton-cartwright@aquaid.test",
+    password: "AquAidStaff1",
+    role: "staff",
+    department: "Administration",
+    startDate: "2015-06-01",
+  },
+  {
+    name: "Lesley Ruston",
+    email: "lesley.ruston@aquaid.test",
+    password: "AquAidStaff1",
+    role: "staff",
+    department: "Administration",
+    startDate: "2024-04-16",
+  },
+  {
+    name: "Grace Seeney",
+    email: "grace.seeney@aquaid.test",
+    password: "AquAidStaff1",
+    role: "staff",
+    department: "Administration",
+    startDate: "2026-10-01",
+    profileNote: "Trial / confirm start date",
+  },
+  {
+    name: "Daniel Walker",
+    email: "daniel.walker@aquaid.test",
+    password: "AquAidStaff1",
+    role: "staff",
+    department: "Route Managers",
+    startDate: "2018-10-01",
+  },
+  {
+    name: "Marc Newman",
+    email: "marc.newman@aquaid.test",
+    password: "AquAidStaff1",
+    role: "staff",
+    department: "Route Managers",
+    startDate: "2019-03-01",
+  },
+  {
+    name: "Kiran Singh-Sadler",
+    email: "kiran.singh-sadler@aquaid.test",
+    password: "AquAidStaff1",
+    role: "staff",
+    department: "Route Managers",
+    startDate: "2026-08-03",
+  },
+  {
+    name: "Liam Hamer",
+    email: "liam.hamer@aquaid.test",
+    password: "AquAidStaff1",
+    role: "staff",
+    department: "Route Managers",
+    startDate: "2026-10-01",
+  },
+  {
+    name: "Peter Dinger",
+    email: "peter.dinger@aquaid.test",
+    password: "AquAidStaff1",
+    role: "staff",
+    department: "Installers",
+    startDate: "2004-10-06",
+    jobTitle: "Warehouse",
+  },
+  {
+    name: "Mick Cox",
+    email: "mick.cox@aquaid.test",
+    password: "AquAidStaff1",
+    role: "staff",
+    department: "Installers",
+    startDate: "2018-08-01",
+  },
+  {
+    name: "Keith Bamford",
+    email: "keith.bamford@aquaid.test",
+    password: "AquAidStaff1",
+    role: "staff",
+    department: "Installers",
+    startDate: "2022-12-01",
+  },
+  {
+    name: "Aidan Hodgson",
+    email: "aidan.hodgson@aquaid.test",
+    password: "AquAidStaff1",
+    role: "staff",
+    department: "Installers",
+    startDate: "2026-09-01",
+    profileNote: "Confirm original start date",
+  },
+  {
+    name: "Joseph Farnell",
+    email: "joseph.farnell@aquaid.test",
+    password: "AquAidStaff1",
+    role: "staff",
+    department: "Sales",
+    startDate: "2004-08-21",
+  },
+  {
+    name: "Eve Palmer",
+    email: "eve.palmer@aquaid.test",
+    password: "AquAidStaff1",
+    role: "staff",
+    department: "Sales",
+    startDate: "2026-02-02",
   },
 ];
 
@@ -138,9 +192,12 @@ export async function seedIfEmpty(query: Query): Promise<void> {
   const userIds = new Map<string, number>();
   for (const user of USERS) {
     const passwordHash = await hashPassword(user.password);
+    const allowance = entitlementFromStartDate(user.startDate, 2027).allowance;
     const rows = await query<{ id: number }>(
-      `insert into users (branch_id, department_id, email, password_hash, name, role, annual_entitlement, active)
-       values ($1, $2, $3, $4, $5, $6, $7, true)
+      `insert into users (
+         branch_id, department_id, email, password_hash, name, role, annual_entitlement,
+         start_date, job_title, profile_note, active
+       ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, true)
        returning id`,
       [
         branchId,
@@ -149,13 +206,16 @@ export async function seedIfEmpty(query: Query): Promise<void> {
         passwordHash,
         user.name,
         user.role,
-        user.entitlement,
+        allowance,
+        user.startDate,
+        user.jobTitle ?? null,
+        user.profileNote ?? null,
       ],
     );
     userIds.set(user.email, rows[0].id);
   }
 
-  const managerId = userIds.get("james.cole@aquaid.test")!;
+  const managerId = userIds.get("andrew.sutherland@aquaid.test")!;
 
   const holidays: Array<{
     email: string;
@@ -167,94 +227,29 @@ export async function seedIfEmpty(query: Query): Promise<void> {
     reviewNote?: string;
   }> = [
     {
-      email: "liam.harper@aquaid.test",
+      email: "daniel.walker@aquaid.test",
       start: "2027-01-11",
       end: "2027-01-15",
       portion: "full",
       status: "approved",
       note: "Family visit",
-      reviewNote: "Cover arranged with Noah.",
+      reviewNote: "Approved before Marc's overlapping request.",
     },
     {
-      email: "noah.bennett@aquaid.test",
-      start: "2027-01-13",
-      end: "2027-01-14",
-      portion: "full",
-      status: "approved",
-      note: "Childcare",
-    },
-    {
-      email: "olivia.grant@aquaid.test",
+      email: "marc.newman@aquaid.test",
       start: "2027-01-12",
       end: "2027-01-14",
       portion: "full",
       status: "pending",
-      note: "Long weekend with family — please review Route Managers cover.",
+      note: "Long weekend — please review Route Managers cover.",
     },
     {
-      email: "amelia.shaw@aquaid.test",
-      start: "2026-07-13",
-      end: "2026-07-17",
-      portion: "full",
-      status: "approved",
-      note: "Summer week away",
-    },
-    {
-      email: "harry.quinn@aquaid.test",
-      start: "2026-08-24",
-      end: "2026-08-28",
-      portion: "full",
-      status: "approved",
-      note: "Booked before summer bank holiday",
-    },
-    {
-      email: "isla.morgan@aquaid.test",
-      start: "2027-02-08",
-      end: "2027-02-10",
+      email: "eve.palmer@aquaid.test",
+      start: "2027-07-05",
+      end: "2027-07-12",
       portion: "full",
       status: "pending",
-      note: "Wedding in Leeds",
-    },
-    {
-      email: "ethan.brooks@aquaid.test",
-      start: "2026-11-16",
-      end: "2026-11-18",
-      portion: "full",
-      status: "approved",
-      note: "Short break",
-    },
-    {
-      email: "freya.walsh@aquaid.test",
-      start: "2026-12-21",
-      end: "2026-12-24",
-      portion: "full",
-      status: "approved",
-      note: "Christmas leave",
-    },
-    {
-      email: "james.cole@aquaid.test",
-      start: "2027-03-22",
-      end: "2027-03-25",
-      portion: "full",
-      status: "approved",
-      note: "Before Easter weekend",
-    },
-    {
-      email: "amelia.shaw@aquaid.test",
-      start: "2027-01-20",
-      end: "2027-01-20",
-      portion: "am",
-      status: "pending",
-      note: "Morning appointment",
-    },
-    {
-      email: "harry.quinn@aquaid.test",
-      start: "2026-09-14",
-      end: "2026-09-16",
-      portion: "full",
-      status: "declined",
-      note: "Requested during install peak",
-      reviewNote: "Installers already at the one-person limit that week.",
+      note: "Summer week — 6 working days in July.",
     },
   ];
 
@@ -263,8 +258,8 @@ export async function seedIfEmpty(query: Query): Promise<void> {
     const reviewed = holiday.status !== "pending";
     await query(
       `insert into holiday_requests
-        (user_id, start_date, end_date, portion, note, status, working_days, reviewed_by, review_note, reviewed_at)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+        (user_id, start_date, end_date, portion, absence_type, note, status, working_days, reviewed_by, review_note, reviewed_at)
+       values ($1, $2, $3, $4, 'holiday', $5, $6, $7, $8, $9, $10)`,
       [
         userIds.get(holiday.email),
         holiday.start,
@@ -274,7 +269,7 @@ export async function seedIfEmpty(query: Query): Promise<void> {
         holiday.status,
         workingDays,
         reviewed ? managerId : null,
-        holiday.reviewNote ?? (reviewed ? "Approved for pilot seed." : null),
+        holiday.reviewNote ?? null,
         reviewed ? new Date().toISOString() : null,
       ],
     );
@@ -282,32 +277,32 @@ export async function seedIfEmpty(query: Query): Promise<void> {
 
   await query(
     `insert into sickness_records
-      (user_id, start_date, end_date, ongoing, portion, category, notes, fit_note, return_to_work, created_by)
-     values ($1, $2, $3, false, 'full', 'Cold/Flu', $4, false, true, $5)`,
+      (user_id, start_date, end_date, ongoing, portion, category, notes, fit_note, self_certification, return_to_work, created_by)
+     values ($1, $2, $3, false, 'full', 'Cold/Flu', $4, false, true, true, $5)`,
     [
-      userIds.get("harry.quinn@aquaid.test"),
-      "2026-10-05",
-      "2026-10-07",
-      "Returned after three days. No fit note required.",
+      userIds.get("mick.cox@aquaid.test"),
+      "2026-11-03",
+      "2026-11-05",
+      "Three-day absence. Self-certification completed. No fit note required.",
       managerId,
     ],
   );
 
   await query(
     `insert into sickness_records
-      (user_id, start_date, end_date, ongoing, portion, category, notes, fit_note, return_to_work, created_by)
-     values ($1, $2, null, true, 'full', 'Stomach/Bug', $3, true, false, $4)`,
+      (user_id, start_date, end_date, ongoing, portion, category, notes, fit_note, self_certification, return_to_work, created_by)
+     values ($1, $2, null, true, 'full', 'Injury', $3, false, true, false, $4)`,
     [
-      userIds.get("ethan.brooks@aquaid.test"),
-      "2026-12-22",
-      "Ongoing absence. Fit note received; return-to-work meeting still to book.",
+      userIds.get("keith.bamford@aquaid.test"),
+      "2026-12-16",
+      "Ongoing injury absence. Daily 13:00 updates requested. Fit note still outstanding.",
       managerId,
     ],
   );
 }
 
 export const PILOT_ACCOUNTS = {
-  admin: { email: "helen.cartwright@aquaid.test", password: "AquAidAdmin1", name: "Helen Cartwright" },
-  manager: { email: "james.cole@aquaid.test", password: "AquAidManager1", name: "James Cole" },
-  staff: { email: "olivia.grant@aquaid.test", password: "AquAidStaff1", name: "Olivia Grant" },
+  admin: { email: "michael.odonoghue@aquaid.test", password: "AquAidAdmin1", name: "Michael O'Donoghue" },
+  manager: { email: "andrew.sutherland@aquaid.test", password: "AquAidManager1", name: "Andrew Sutherland" },
+  staff: { email: "marc.newman@aquaid.test", password: "AquAidStaff1", name: "Marc Newman" },
 };

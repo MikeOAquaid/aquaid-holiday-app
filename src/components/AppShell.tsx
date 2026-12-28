@@ -16,7 +16,7 @@ const MANAGER_LINKS = [
   { href: "/approvals", label: "Approvals" },
   { href: "/team", label: "Team" },
   { href: "/sickness", label: "Sickness" },
-  { href: "/people", label: "People" },
+  { href: "/people", label: "Allowances" },
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {

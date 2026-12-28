@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { YearSwitch } from "@/components/YearSwitch";
-import { api, portionLabel, statusClass } from "@/lib/client";
+import { absenceTypeLabel, api, portionLabel, statusClass } from "@/lib/client";
 import { formatUkDate } from "@/lib/calendar";
 import type { Allowance, HolidayRequest, SessionUser } from "@/lib/types";
 
@@ -45,20 +45,33 @@ export default function HomePage() {
       </div>
       {error ? <p className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-800">{error}</p> : null}
       {allowance ? (
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-          {[
-            ["Allowance", allowance.entitlement],
-            ["Approved", allowance.approved],
-            ["Pending", allowance.pending],
-            ["Remaining", allowance.remaining],
-          ].map(([label, value]) => (
-            <div key={String(label)} className="rounded-2xl bg-white p-4 ring-1 ring-slate-200">
-              <p className="text-xs uppercase tracking-wide text-slate-500">{label}</p>
-              <p className="mt-1 text-2xl font-semibold">{value}</p>
-              <p className="text-xs text-slate-500">days</p>
-            </div>
-          ))}
-        </div>
+        <>
+          <div className="rounded-2xl bg-white p-4 ring-1 ring-slate-200">
+            <p className="text-sm text-slate-600">{allowance.policyNote}</p>
+            <p className="mt-2 text-sm">
+              Start date: <strong>{allowance.startDate ?? "Not set"}</strong>
+              {" · "}
+              Service tier: <strong>{allowance.serviceTier}</strong>
+              {" · "}
+              {year} allowance: <strong>{allowance.entitlement} days</strong>
+              {allowance.overrideDays != null ? " (override)" : ""}
+            </p>
+          </div>
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            {[
+              ["Allowance", allowance.entitlement],
+              ["Approved", allowance.approved],
+              ["Pending", allowance.pending],
+              ["Remaining", allowance.remaining],
+            ].map(([label, value]) => (
+              <div key={String(label)} className="rounded-2xl bg-white p-4 ring-1 ring-slate-200">
+                <p className="text-xs uppercase tracking-wide text-slate-500">{label}</p>
+                <p className="mt-1 text-2xl font-semibold">{value}</p>
+                <p className="text-xs text-slate-500">days</p>
+              </div>
+            ))}
+          </div>
+        </>
       ) : null}
       <div className="flex gap-3">
         <Link href="/request" className="tap inline-flex items-center rounded-xl bg-[#0e7490] px-4 font-semibold text-white">
@@ -87,7 +100,7 @@ export default function HomePage() {
                     {request.endDate !== request.startDate ? ` – ${formatUkDate(request.endDate)}` : ""}
                   </p>
                   <p className="text-sm text-slate-600">
-                    {portionLabel(request.portion)} · {request.workingDays} working day
+                    {absenceTypeLabel(request.absenceType)} · {portionLabel(request.portion)} · {request.workingDays} working day
                     {request.workingDays === 1 ? "" : "s"}
                   </p>
                   {request.note ? <p className="mt-1 text-sm text-slate-500">{request.note}</p> : null}

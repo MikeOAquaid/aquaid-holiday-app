@@ -7,20 +7,20 @@ import { api } from "@/lib/client";
 const PILOT = [
   {
     role: "Admin",
-    name: "Helen Cartwright",
-    email: "helen.cartwright@aquaid.test",
+    name: "Michael O'Donoghue",
+    email: "michael.odonoghue@aquaid.test",
     password: "AquAidAdmin1",
   },
   {
     role: "Manager",
-    name: "James Cole",
-    email: "james.cole@aquaid.test",
+    name: "Andrew Sutherland",
+    email: "andrew.sutherland@aquaid.test",
     password: "AquAidManager1",
   },
   {
     role: "Staff",
-    name: "Olivia Grant",
-    email: "olivia.grant@aquaid.test",
+    name: "Marc Newman",
+    email: "marc.newman@aquaid.test",
     password: "AquAidStaff1",
   },
 ];
