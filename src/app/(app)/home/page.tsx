@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { InstallTip } from "@/components/InstallTip";
 import { SicknessCallout } from "@/components/SicknessCallout";
 import { YearSwitch } from "@/components/YearSwitch";
 import { absenceTypeLabel, api, portionLabel, statusClass } from "@/lib/client";
@@ -45,7 +46,13 @@ export default function HomePage() {
         <YearSwitch year={year} onChange={setYear} />
       </div>
       {error ? <p className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-800">{error}</p> : null}
+      <InstallTip dismissible />
       {user?.role === "staff" ? <SicknessCallout compact /> : null}
+      <p>
+        <Link href="/set-password" className="text-sm font-semibold text-[#0e7490] underline">
+          Change password
+        </Link>
+      </p>
       {allowance ? (
         <>
           <div className="rounded-2xl bg-white p-4 ring-1 ring-slate-200">

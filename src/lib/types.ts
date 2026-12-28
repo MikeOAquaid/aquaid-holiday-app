@@ -18,6 +18,7 @@ export type SessionUser = {
   entitlementOverride: number | null;
   jobTitle: string | null;
   profileNote: string | null;
+  mustChangePassword: boolean;
   active: boolean;
 };
 

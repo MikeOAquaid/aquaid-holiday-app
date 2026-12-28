@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
+import { PasswordResetPanel } from "@/components/PasswordResetPanel";
 import { YearSwitch } from "@/components/YearSwitch";
 import { api } from "@/lib/client";
 import type { Department, Role, StaffMember } from "@/lib/types";
@@ -112,6 +113,7 @@ export default function PeoplePage() {
         <YearSwitch year={year} onChange={setYear} />
       </div>
       {error ? <p className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-800">{error}</p> : null}
+      <PasswordResetPanel staff={staff} />
 
       <section className="space-y-2 md:hidden">
         {staff.map((person) => (

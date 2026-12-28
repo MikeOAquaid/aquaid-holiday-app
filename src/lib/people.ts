@@ -178,8 +178,8 @@ export async function createStaff(actor: SessionUser, input: StaffInput): Promis
     await sql(
       `insert into users (
          branch_id, department_id, email, password_hash, name, role, annual_entitlement,
-         start_date, entitlement_override, job_title, profile_note, active
-       ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, true)`,
+         start_date, entitlement_override, job_title, profile_note, must_change_password, active
+       ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, true, true)`,
       [
         actor.branchId,
         input.departmentId,
@@ -246,7 +246,10 @@ export async function updateStaff(actor: SessionUser, id: number, input: StaffIn
     ],
   );
   if (input.password) {
-    await sql("update users set password_hash = $2 where id = $1", [id, await hashPassword(input.password)]);
+    await sql("update users set password_hash = $2, must_change_password = true where id = $1", [
+      id,
+      await hashPassword(input.password),
+    ]);
     await sql("delete from sessions where user_id = $1", [id]);
   }
   if (!input.active) {

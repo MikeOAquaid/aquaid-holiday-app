@@ -2,6 +2,7 @@
 
 import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
+import { InstallTip } from "@/components/InstallTip";
 import { api } from "@/lib/client";
 
 const PILOT = [
@@ -37,10 +38,14 @@ export default function LoginPage() {
     setBusy(true);
     setError("");
     try {
-      const data = await api<{ user: { role: string } }>("/api/auth/login", {
+      const data = await api<{ user: { role: string; mustChangePassword?: boolean } }>("/api/auth/login", {
         method: "POST",
         body: JSON.stringify({ email, password }),
       });
+      if (data.user.mustChangePassword) {
+        router.replace("/set-password");
+        return;
+      }
       router.replace(data.user.role === "staff" ? "/home" : "/approvals");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not sign in.");
@@ -56,7 +61,7 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#0b3a4a] px-4 py-8 text-white">
+    <div className="min-h-screen bg-[#0b3d4c] px-4 py-8 text-white">
       <div className="mx-auto grid max-w-5xl gap-6 md:grid-cols-[1.1fr_0.9fr]">
         <section className="rounded-3xl bg-white p-5 text-[#163044] shadow-xl md:p-6">
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#0e7490]">AquAid Birmingham pilot</p>
@@ -109,6 +114,9 @@ export default function LoginPage() {
               {busy ? "Signing in…" : "Sign in"}
             </button>
           </form>
+          <div className="mt-4">
+            <InstallTip defaultOpen />
+          </div>
         </section>
 
         <aside className="rounded-3xl border border-white/15 bg-white/10 p-5">

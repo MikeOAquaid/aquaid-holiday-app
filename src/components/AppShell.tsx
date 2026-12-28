@@ -29,6 +29,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     api<{ user: SessionUser }>("/api/me")
       .then((data) => {
         setUser(data.user);
+        if (data.user.mustChangePassword) {
+          router.replace("/set-password");
+          return;
+        }
         const managerOnly = ["/approvals", "/team", "/sickness", "/people", "/branch"];
         if (!isManagerRole(data.user.role) && managerOnly.includes(pathname)) {
           router.replace("/home");
@@ -67,9 +71,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <p className="text-xs text-cyan-100">
               {user.role} · {user.departmentName}
             </p>
-            <button type="button" onClick={logout} className="mt-1 text-xs text-cyan-100 underline">
-              Sign out
-            </button>
+            <div className="mt-1 flex justify-end gap-3 text-xs text-cyan-100">
+              <a href="/set-password" className="underline">
+                Change password
+              </a>
+              <button type="button" onClick={logout} className="underline">
+                Sign out
+              </button>
+            </div>
           </div>
         </div>
         <nav className="mx-auto hidden max-w-6xl gap-1 px-4 pb-3 md:flex">

@@ -13,9 +13,12 @@ export function error(message: string, status = 400) {
   return json({ error: message }, status);
 }
 
-export async function requireUser(): Promise<SessionUser | NextResponse> {
+export async function requireUser(options?: { allowPasswordChange?: boolean }): Promise<SessionUser | NextResponse> {
   const user = await getCurrentUser();
   if (!user) return error("Please sign in.", 401);
+  if (user.mustChangePassword && !options?.allowPasswordChange) {
+    return error("Set a new password before continuing.", 403);
+  }
   return user;
 }
 

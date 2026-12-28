@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { PasswordResetPanel } from "@/components/PasswordResetPanel";
 import { YearSwitch } from "@/components/YearSwitch";
 import { api, portionLabel } from "@/lib/client";
 import { daysInMonth, formatUkDateShort, monthLabel } from "@/lib/calendar";
-import type { Department, HolidayRequest, SicknessRecord } from "@/lib/types";
+import type { Department, HolidayRequest, SicknessRecord, StaffMember } from "@/lib/types";
 
 export default function TeamPage() {
   const [year, setYear] = useState(2027);
@@ -14,6 +15,13 @@ export default function TeamPage() {
   const [holidays, setHolidays] = useState<HolidayRequest[]>([]);
   const [sickness, setSickness] = useState<SicknessRecord[]>([]);
   const [bankHolidays, setBankHolidays] = useState<Array<{ date: string; name: string }>>([]);
+  const [staff, setStaff] = useState<StaffMember[]>([]);
+
+  useEffect(() => {
+    api<{ staff: StaffMember[] }>("/api/staff")
+      .then((data) => setStaff(data.staff))
+      .catch(() => setStaff([]));
+  }, []);
 
   useEffect(() => {
     const params = new URLSearchParams({ year: String(year) });
@@ -64,6 +72,7 @@ export default function TeamPage() {
         </div>
         <YearSwitch year={year} onChange={setYear} />
       </div>
+      <PasswordResetPanel staff={staff} />
       <div className="flex flex-wrap gap-2">
         <button
           type="button"
