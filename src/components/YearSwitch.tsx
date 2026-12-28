@@ -1,5 +1,7 @@
 "use client";
 
+import { HOLIDAY_YEARS } from "@/lib/calendar";
+
 export function YearSwitch({
   year,
   onChange,
@@ -9,7 +11,7 @@ export function YearSwitch({
 }) {
   return (
     <div className="inline-flex rounded-full bg-white p-1 ring-1 ring-slate-200">
-      {[2026, 2027].map((value) => (
+      {HOLIDAY_YEARS.map((value) => (
         <button
           key={value}
           type="button"

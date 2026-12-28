@@ -193,8 +193,8 @@ export default function PeoplePage() {
         <h3 className="font-semibold">CSV export for payroll / HR</h3>
         <div className="mt-3 flex flex-wrap gap-2">
           <select className="tap rounded-xl border border-slate-300 px-3" value={exportYear} onChange={(e) => setExportYear(Number(e.target.value))}>
-            <option value={2026}>2026</option>
             <option value={2027}>2027</option>
+            <option value={2028}>2028</option>
           </select>
           <select className="tap rounded-xl border border-slate-300 px-3" value={month} onChange={(e) => setMonth(e.target.value)}>
             <option value="">Whole year</option>

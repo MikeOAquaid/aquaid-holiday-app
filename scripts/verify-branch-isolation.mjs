@@ -3,8 +3,43 @@ const base = process.env.APP_URL?.trim() || "http://127.0.0.1:3000";
 const accounts = {
   superAdmin: { email: "mikeo@aquaidwatercoolers.co.uk", password: "AquAidAdmin1" },
   birminghamManager: { email: "andrew.sutherland@aquaid.test", password: "AquAidManager1" },
+  liverpoolManager: { email: "neil.roberts@aquaidwatercoolers.co.uk", password: "AquAidStaff1" },
   birminghamStaff: { email: "marc.newman@aquaid.test", password: "AquAidStaff1" },
 };
+
+const BIRMINGHAM_STAFF = [
+  "Andrew Sutherland",
+  "Tracey Smith",
+  "Joanne Thornton-Cartwright",
+  "Lesley Ruston",
+  "Grace Seeney",
+  "Daniel Walker",
+  "Marc Newman",
+  "Kiran Singh-Sadler",
+  "Liam Hamer",
+  "Peter Dinger",
+  "Mick Cox",
+  "Keith Bamford",
+  "Aidan Hodgson",
+  "Joseph Farnell",
+  "Eve Palmer",
+];
+
+const LIVERPOOL_STAFF = [
+  "Neil Roberts",
+  "Annette Parr",
+  "Julie Rennison",
+  "Tony Rennison",
+  "Paul Hill",
+  "Paula Cornett",
+  "Cristian Tanasa",
+  "James Kirkham",
+  "Jon Stokes",
+  "Philip Buchanan",
+  "Paul Robinson",
+  "Stephen Gandy",
+  "Adam Draper",
+];
 
 function cookieHeader(jar) {
   return [...jar.entries()].map(([key, value]) => `${key}=${value}`).join("; ");
@@ -64,6 +99,29 @@ function containsEssex(payload) {
   return blob.includes("essex isolation") || blob.includes("essex.isolation@aquaid.test");
 }
 
+function containsAnyName(payload, names) {
+  const blob = JSON.stringify(payload);
+  return names.filter((name) => blob.includes(name));
+}
+
+function activeNames(staff) {
+  return (staff ?? []).filter((person) => person.active !== false).map((person) => person.name);
+}
+
+function assertExactStaff(actualNames, expectedNames, label) {
+  const actual = [...actualNames].sort();
+  const expected = [...expectedNames].sort();
+  assert(actual.length === expected.length, `${label} expected ${expected.length} staff, got ${actual.length}: ${actual.join(", ")}`);
+  for (const name of expected) {
+    assert(actual.includes(name), `${label} is missing ${name}`);
+  }
+}
+
+function assertNo2026(payload, label) {
+  const blob = JSON.stringify(payload);
+  assert(!/"startDate":"2026-/.test(blob) && !/"endDate":"2026-/.test(blob) && !/"start_date":"2026-/.test(blob), `${label} still contains 2026 dates`);
+}
+
 async function main() {
   const health = await fetch(`${base}/login`).catch((error) => {
     throw new Error(`App is not reachable at ${base}: ${error.message}`);
@@ -72,7 +130,28 @@ async function main() {
 
   const superJar = await login(accounts.superAdmin);
   const managerJar = await login(accounts.birminghamManager);
+  const liverpoolJar = await login(accounts.liverpoolManager);
   const staffJar = await login(accounts.birminghamStaff);
+
+  const liverpoolMe = await request(liverpoolJar, "/api/me");
+  assert(liverpoolMe.status === 200, "Neil Roberts should sign in");
+  assert(liverpoolMe.data.user?.mustChangePassword !== true, "Neil Roberts should not be blocked by a forced password change");
+  assert(liverpoolMe.data.user?.branchName === "Liverpool", "Neil Roberts should belong to Liverpool");
+
+  const liverpoolStaff = await request(liverpoolJar, "/api/staff?year=2027");
+  assert(liverpoolStaff.status === 200, "Liverpool manager staff list failed");
+  assertExactStaff(activeNames(liverpoolStaff.data.staff), LIVERPOOL_STAFF, "Neil Roberts");
+  assert(containsAnyName(liverpoolStaff.data, BIRMINGHAM_STAFF).length === 0, "Neil Roberts saw Birmingham staff");
+
+  const birminghamStaffList = await request(managerJar, "/api/staff?year=2027");
+  assert(birminghamStaffList.status === 200, "Birmingham manager staff list failed");
+  assertExactStaff(activeNames(birminghamStaffList.data.staff), BIRMINGHAM_STAFF, "Andrew Sutherland");
+  assert(containsAnyName(birminghamStaffList.data, LIVERPOOL_STAFF).length === 0, "Andrew Sutherland saw Liverpool staff");
+
+  const liverpoolSeesBrum = await request(liverpoolJar, "/api/users");
+  assert(containsAnyName(liverpoolSeesBrum.data, BIRMINGHAM_STAFF).length === 0, "Neil Roberts users list leaked Birmingham");
+  const brumSeesLiverpool = await request(managerJar, "/api/users");
+  assert(containsAnyName(brumSeesLiverpool.data, LIVERPOOL_STAFF).length === 0, "Andrew Sutherland users list leaked Liverpool");
 
   const branches = await request(superJar, "/api/branches");
   assert(branches.status === 200, "Head Office should list branches");
@@ -173,8 +252,8 @@ async function main() {
     method: "POST",
     body: JSON.stringify({
       userId: essexUser.id,
-      startDate: "2026-12-20",
-      endDate: "2026-12-21",
+      startDate: "2027-12-20",
+      endDate: "2027-12-21",
       ongoing: false,
       portion: "full",
       category: "Cold/Flu",
@@ -192,12 +271,12 @@ async function main() {
     "/api/holidays?year=2027",
     "/api/calendar?year=2027",
     "/api/team-calendar?year=2027",
-    "/api/sickness?year=2026",
+    "/api/sickness?year=2027",
     "/api/dashboard?year=2027",
     "/api/requests?year=2027",
     `/api/calendar?year=2027&departmentId=${essexDept.id}`,
     `/api/team-calendar?year=2027&branchId=${essex.id}`,
-    `/api/sickness?year=2026&branch_id=${essex.id}`,
+    `/api/sickness?year=2027&branch_id=${essex.id}`,
   ];
   for (const path of staffReads) {
     const result = await request(staffJar, path);
@@ -213,7 +292,7 @@ async function main() {
     method: "POST",
     body: JSON.stringify({
       userId: essexUser.id,
-      startDate: "2026-12-22",
+      startDate: "2027-12-22",
       ongoing: true,
       portion: "full",
       category: "Other",
@@ -230,13 +309,13 @@ async function main() {
     "/api/approvals",
     "/api/calendar?year=2027",
     "/api/team-calendar?year=2027",
-    "/api/sickness?year=2026",
+    "/api/sickness?year=2027",
     "/api/dashboard?year=2027",
     "/api/departments",
     `/api/staff?branchId=${essex.id}`,
     `/api/users?branch_id=${essex.id}`,
     `/api/approvals?branchId=${essex.id}`,
-    `/api/sickness?year=2026&branchId=${essex.id}`,
+    `/api/sickness?year=2027&branchId=${essex.id}`,
     `/api/dashboard?year=2027&branch_id=${essex.id}`,
   ];
   for (const path of managerReads) {
@@ -266,8 +345,8 @@ async function main() {
       method: "POST",
       body: JSON.stringify({
         userId: essexUser.id,
-        startDate: "2026-12-22",
-        endDate: "2026-12-22",
+        startDate: "2027-12-22",
+        endDate: "2027-12-22",
         ongoing: false,
         portion: "full",
         category: "Other",
@@ -295,7 +374,7 @@ async function main() {
     assert(result.status === 403, `Cross-branch write should be 403, got ${result.status} ${result.text}`);
   }
 
-  const birminghamStaffSickness = await request(staffJar, "/api/sickness?year=2026");
+  const birminghamStaffSickness = await request(staffJar, "/api/sickness?year=2027");
   assert(birminghamStaffSickness.status === 200, "Staff sickness read failed");
   const colleague = (birminghamStaffSickness.data.records ?? []).filter((record) => record.userName !== "Marc Newman");
   assert(colleague.length === 0, "Staff must not see colleagues' sickness");
@@ -339,7 +418,24 @@ async function main() {
   const superAllStaff = await request(superJar, "/api/staff");
   const allNames = namesOf(superAllStaff.data.staff);
   assert(allNames.includes("Andrew Sutherland"), "Head Office all-branches view should include Birmingham");
+  assert(allNames.includes("Neil Roberts"), "Head Office all-branches view should include Liverpool");
   assert(allNames.includes("Essex Isolation Tester"), "Head Office all-branches view should include Essex");
+  for (const name of BIRMINGHAM_STAFF) {
+    assert(allNames.includes(name), `Head Office all-branches view should include Birmingham staff ${name}`);
+  }
+  for (const name of LIVERPOOL_STAFF) {
+    assert(allNames.includes(name), `Head Office all-branches view should include Liverpool staff ${name}`);
+  }
+
+  const superSickness = await request(superJar, "/api/sickness");
+  assert(superSickness.status === 200, "Head Office sickness list failed");
+  assertNo2026(superSickness.data, "Head Office sickness");
+  const superHolidays2027 = await request(superJar, "/api/holidays?year=2027&scope=team");
+  assert(superHolidays2027.status === 200, "Head Office holiday list failed");
+  assertNo2026(superHolidays2027.data, "Head Office 2027 holidays");
+  const leftover2026Holidays = await request(superJar, "/api/team-calendar?year=2026");
+  assert(leftover2026Holidays.status === 200, "Year fallback calendar failed");
+  assertNo2026(leftover2026Holidays.data, "Calendar year fallback");
 
   const superApprove = await request(superJar, `/api/approvals/${essexHolidayId}`, {
     method: "POST",

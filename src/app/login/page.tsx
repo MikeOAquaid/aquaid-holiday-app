@@ -19,6 +19,12 @@ const PILOT = [
     password: "AquAidManager1",
   },
   {
+    role: "Liverpool Manager",
+    name: "Neil Roberts",
+    email: "neil.roberts@aquaidwatercoolers.co.uk",
+    password: "AquAidStaff1",
+  },
+  {
     role: "Staff",
     name: "Marc Newman",
     email: "marc.newman@aquaid.test",
@@ -64,13 +70,13 @@ export default function LoginPage() {
     <div className="min-h-screen bg-[#0b3d4c] px-4 py-8 text-white">
       <div className="mx-auto grid max-w-5xl gap-6 md:grid-cols-[1.1fr_0.9fr]">
         <section className="rounded-3xl bg-white p-5 text-[#163044] shadow-xl md:p-6">
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#0e7490]">AquAid Holiday & Sickness</p>
-          <h1 className="mt-2 text-3xl font-semibold">Staff Holiday & Sickness</h1>
+          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#0e7490]">AquAid Holidays</p>
+          <h1 className="mt-2 text-3xl font-semibold">AquAid Holidays</h1>
           <p className="mt-2 text-sm text-slate-600">
-            Request leave, check department cover, and keep sickness records in one place. Built for phones on the
+            Request leave and check department cover in one place. Built for phones on the
             road and desktops in the office.
           </p>
-          <div className="mt-4 grid grid-cols-3 gap-2 md:hidden">
+          <div className="mt-4 grid grid-cols-2 gap-2 md:hidden">
             {PILOT.map((account) => (
               <button
                 key={`chip-${account.email}`}
@@ -78,7 +84,7 @@ export default function LoginPage() {
                 onClick={() => fill(account)}
                 className="tap rounded-xl bg-[#e6f4f7] px-2 text-xs font-semibold text-[#0b3a4a]"
               >
-                {account.role}
+                {account.role === "Liverpool Manager" ? "Liverpool" : account.role}
               </button>
             ))}
           </div>
@@ -138,7 +144,7 @@ export default function LoginPage() {
             ))}
           </div>
           <p className="mt-4 text-xs text-cyan-100">
-            Other Birmingham staff use the same staff password: AquAidStaff1. Each branch only sees its own people.
+            Other Birmingham and Liverpool staff use the same staff password: AquAidStaff1. Each branch only sees its own people.
           </p>
         </aside>
       </div>

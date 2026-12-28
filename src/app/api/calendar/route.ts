@@ -1,5 +1,6 @@
 import { departmentBranchId, resolveViewBranchId } from "@/lib/access";
 import { BANK_HOLIDAYS } from "@/lib/bank-holidays";
+import { parseHolidayYear } from "@/lib/calendar";
 import { departmentCalendar } from "@/lib/holidays";
 import { listDepartments } from "@/lib/people";
 import { error, isResponse, json, requireUser } from "@/lib/http";
@@ -10,7 +11,7 @@ export async function GET(request: Request) {
   const user = await requireUser();
   if (isResponse(user)) return user;
   const url = new URL(request.url);
-  const year = Number(url.searchParams.get("year") ?? "2026") === 2027 ? 2027 : 2026;
+  const year = parseHolidayYear(url.searchParams.get("year"));
   const branchId = await resolveViewBranchId(user, request);
   const requestedDept = Number(url.searchParams.get("departmentId") ?? "0") || undefined;
   const departments = await listDepartments(branchId);

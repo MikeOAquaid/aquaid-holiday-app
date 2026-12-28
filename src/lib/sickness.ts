@@ -104,7 +104,7 @@ function validateSicknessInput(input: {
 }) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.startDate)) throw new Error("Enter a valid start date.");
   if (!isSupportedHolidayYear(holidayYearOf(input.startDate))) {
-    throw new Error("Sickness dates must sit in 2026 or 2027.");
+    throw new Error("Sickness dates must sit in 2027 or 2028.");
   }
   if (!input.ongoing) {
     if (!input.endDate || !/^\d{4}-\d{2}-\d{2}$/.test(input.endDate)) {

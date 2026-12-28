@@ -9,8 +9,8 @@ import { SICKNESS_CATEGORIES, isManagerRole, type DayPortion, type SicknessCateg
 
 const emptyForm = {
   userId: 0,
-  startDate: "2026-12-28",
-  endDate: "2026-12-28",
+  startDate: "2027-01-04",
+  endDate: "2027-01-04",
   ongoing: false,
   portion: "full" as DayPortion,
   category: "Cold/Flu" as SicknessCategory,
@@ -22,7 +22,7 @@ const emptyForm = {
 
 export default function SicknessPage() {
   const router = useRouter();
-  const [year, setYear] = useState(2026);
+  const [year, setYear] = useState(2027);
   const [staff, setStaff] = useState<StaffMember[]>([]);
   const [records, setRecords] = useState<SicknessRecord[]>([]);
   const [form, setForm] = useState(emptyForm);

@@ -1,4 +1,5 @@
 import { resolveViewBranchId } from "@/lib/access";
+import { parseHolidayYear } from "@/lib/calendar";
 import { sql } from "@/lib/db";
 import { error, isResponse, requireManager } from "@/lib/http";
 
@@ -16,7 +17,7 @@ export async function GET(request: Request) {
   const user = await requireManager();
   if (isResponse(user)) return user;
   const url = new URL(request.url);
-  const year = Number(url.searchParams.get("year") ?? "2026") === 2027 ? 2027 : 2026;
+  const year = parseHolidayYear(url.searchParams.get("year"));
   const monthRaw = url.searchParams.get("month");
   const month = monthRaw ? Number(monthRaw) : null;
   if (month != null && (month < 1 || month > 12)) return error("Choose a month from 1 to 12.");

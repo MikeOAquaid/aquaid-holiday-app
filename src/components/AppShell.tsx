@@ -75,7 +75,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3">
           <div>
             <p className="text-[11px] uppercase tracking-[0.18em] text-cyan-100">AquAid · {headerBranch}</p>
-            <h1 className="text-lg font-semibold">Holiday & Sickness</h1>
+            <h1 className="text-lg font-semibold">AquAid Holidays</h1>
             {isSuperAdmin(user.role) ? (
               <label className="mt-2 block text-xs text-cyan-100">
                 Branch

@@ -1,4 +1,5 @@
 import { requireWriteBranchId, resolveViewBranchId } from "@/lib/access";
+import { parseHolidayYear } from "@/lib/calendar";
 import { error, fromError, isResponse, json, requireManager } from "@/lib/http";
 import { createStaff, listStaff } from "@/lib/people";
 import type { Role } from "@/lib/types";
@@ -6,7 +7,7 @@ import type { Role } from "@/lib/types";
 export async function GET(request: Request) {
   const user = await requireManager();
   if (isResponse(user)) return user;
-  const year = Number(new URL(request.url).searchParams.get("year") ?? "2027") === 2026 ? 2026 : 2027;
+  const year = parseHolidayYear(new URL(request.url).searchParams.get("year"));
   const branchId = await resolveViewBranchId(user, request);
   return json({ staff: await listStaff(branchId, year), year });
 }
