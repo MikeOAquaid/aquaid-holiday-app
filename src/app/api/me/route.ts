@@ -1,6 +1,8 @@
+import { listBranches } from "@/lib/access";
 import { getCurrentUser } from "@/lib/auth";
 import { allowanceFor, listHolidaysForUser } from "@/lib/holidays";
 import { error, json } from "@/lib/http";
+import { isSuperAdmin } from "@/lib/types";
 
 export async function GET(request: Request) {
   const user = await getCurrentUser();
@@ -8,9 +10,10 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const year = Number(url.searchParams.get("year") ?? "2027");
   const holidayYear = year === 2026 ? 2026 : 2027;
-  const [allowance, requests] = await Promise.all([
+  const [allowance, requests, branches] = await Promise.all([
     allowanceFor(user, holidayYear),
     listHolidaysForUser(user.id, holidayYear),
+    isSuperAdmin(user.role) ? listBranches() : Promise.resolve([]),
   ]);
-  return json({ user, allowance, requests });
+  return json({ user, allowance, requests, branches });
 }

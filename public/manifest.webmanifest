@@ -1,7 +1,7 @@
 {
   "name": "AquAid Holiday & Sickness",
   "short_name": "AquAid Leave",
-  "description": "Request holiday and check department cover for AquAid Birmingham.",
+  "description": "Request holiday and check department cover for AquAid branches.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

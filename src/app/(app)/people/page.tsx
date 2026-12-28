@@ -4,7 +4,7 @@ import { FormEvent, useEffect, useState } from "react";
 import { PasswordResetPanel } from "@/components/PasswordResetPanel";
 import { YearSwitch } from "@/components/YearSwitch";
 import { api } from "@/lib/client";
-import type { Department, Role, StaffMember } from "@/lib/types";
+import { isSuperAdmin, type Branch, type Department, type Role, type SessionUser, type StaffMember } from "@/lib/types";
 
 const emptyStaff = {
   id: 0,
@@ -12,6 +12,7 @@ const emptyStaff = {
   email: "",
   password: "",
   role: "staff" as Role,
+  branchId: 0,
   departmentId: 0,
   startDate: "",
   entitlementOverride: "",
@@ -23,6 +24,8 @@ const emptyStaff = {
 export default function PeoplePage() {
   const [staff, setStaff] = useState<StaffMember[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
+  const [branches, setBranches] = useState<Branch[]>([]);
+  const [user, setUser] = useState<SessionUser | null>(null);
   const [error, setError] = useState("");
   const [year, setYear] = useState(2027);
   const [exportYear, setExportYear] = useState(2027);
@@ -31,14 +34,23 @@ export default function PeoplePage() {
   const [deptForm, setDeptForm] = useState({ id: 0, name: "", maxOffAtOnce: 1 });
 
   async function load(nextYear = year) {
-    const [staffData, deptData] = await Promise.all([
+    const [me, staffData, deptData] = await Promise.all([
+      api<{ user: SessionUser; branches?: Branch[] }>("/api/me"),
       api<{ staff: StaffMember[] }>(`/api/staff?year=${nextYear}`),
       api<{ departments: Department[] }>("/api/departments"),
     ]);
+    setUser(me.user);
+    setBranches(me.branches ?? []);
     setStaff(staffData.staff);
     setDepartments(deptData.departments);
-    if (!staffForm.departmentId && deptData.departments[0]) {
-      setStaffForm((current) => ({ ...current, departmentId: deptData.departments[0].id }));
+    const defaultBranchId = me.user.viewBranchId ?? me.user.branchId;
+    const branchDepartments = deptData.departments.filter((department) => department.branchId === defaultBranchId);
+    if (!staffForm.departmentId && (branchDepartments[0] || deptData.departments[0])) {
+      setStaffForm((current) => ({
+        ...current,
+        branchId: defaultBranchId,
+        departmentId: (branchDepartments[0] ?? deptData.departments[0]).id,
+      }));
     }
   }
 
@@ -62,7 +74,11 @@ export default function PeoplePage() {
       } else {
         await api("/api/staff", { method: "POST", body: JSON.stringify(payload) });
       }
-      setStaffForm({ ...emptyStaff, departmentId: departments[0]?.id ?? 0 });
+      setStaffForm({
+        ...emptyStaff,
+        branchId: user?.viewBranchId ?? user?.branchId ?? 0,
+        departmentId: departments.find((department) => department.branchId === (user?.viewBranchId ?? user?.branchId))?.id ?? departments[0]?.id ?? 0,
+      });
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save staff.");
@@ -120,7 +136,7 @@ export default function PeoplePage() {
           <article key={`card-${person.id}`} className="rounded-2xl bg-white p-4 ring-1 ring-slate-200">
             <p className="font-semibold">{person.name}</p>
             <p className="text-sm text-slate-600">
-              {person.departmentName} · {person.role}
+              {person.branchName} · {person.departmentName} · {person.role}
               {person.jobTitle ? ` · ${person.jobTitle}` : ""}
             </p>
             {person.profileNote ? <p className="text-xs text-amber-800">{person.profileNote}</p> : null}
@@ -139,8 +155,9 @@ export default function PeoplePage() {
         <table className="min-w-full text-left text-sm">
           <thead className="bg-[#e6f4f7] text-xs uppercase tracking-wide text-slate-600">
             <tr>
-              <th className="px-3 py-3">Name</th>
-              <th className="px-3 py-3">Department</th>
+                <th className="px-3 py-3">Name</th>
+                <th className="px-3 py-3">Branch</th>
+                <th className="px-3 py-3">Department</th>
               <th className="px-3 py-3">Start date</th>
               <th className="px-3 py-3">Service tier</th>
               <th className="px-3 py-3">{year} allowance</th>
@@ -158,6 +175,7 @@ export default function PeoplePage() {
                   </p>
                   {person.profileNote ? <p className="text-xs text-amber-800">{person.profileNote}</p> : null}
                 </td>
+                <td className="px-3 py-3">{person.branchName}</td>
                 <td className="px-3 py-3">{person.departmentName}</td>
                 <td className="px-3 py-3">{person.startDate ?? "—"}</td>
                 <td className="px-3 py-3">{person.serviceTier}</td>
@@ -229,10 +247,31 @@ export default function PeoplePage() {
             <option value="staff">Staff</option>
             <option value="manager">Manager</option>
             <option value="admin">Admin</option>
+            {user && isSuperAdmin(user.role) ? <option value="super_admin">Head Office super-admin</option> : null}
           </select>
+          {user && isSuperAdmin(user.role) ? (
+            <select
+              className="tap w-full rounded-xl border border-slate-300 px-3"
+              value={staffForm.branchId}
+              onChange={(e) => {
+                const branchId = Number(e.target.value);
+                const nextDepartment = departments.find((department) => department.branchId === branchId);
+                setStaffForm({ ...staffForm, branchId, departmentId: nextDepartment?.id ?? 0 });
+              }}
+            >
+              <option value={0}>Choose a branch</option>
+              {branches.map((branch) => (
+                <option key={branch.id} value={branch.id}>{branch.name}</option>
+              ))}
+            </select>
+          ) : null}
           <select className="tap w-full rounded-xl border border-slate-300 px-3" value={staffForm.departmentId} onChange={(e) => setStaffForm({ ...staffForm, departmentId: Number(e.target.value) })}>
-            {departments.map((department) => (
-              <option key={department.id} value={department.id}>{department.name}</option>
+            {departments
+              .filter((department) => !staffForm.branchId || department.branchId === staffForm.branchId)
+              .map((department) => (
+              <option key={department.id} value={department.id}>
+                {department.branchName ? `${department.branchName} · ` : ""}{department.name}
+              </option>
             ))}
           </select>
           <label className="block text-sm">
@@ -261,7 +300,7 @@ export default function PeoplePage() {
             <div>
               <p className="font-semibold">{person.name}</p>
               <p className="text-sm text-slate-600">
-                {person.email} · {person.departmentName} · start {person.startDate ?? "not set"} · {person.serviceTier} · {person.allowance} days
+                {person.email} · {person.branchName} · {person.departmentName} · start {person.startDate ?? "not set"} · {person.serviceTier} · {person.allowance} days
               </p>
             </div>
             <button
@@ -274,6 +313,7 @@ export default function PeoplePage() {
                   email: person.email,
                   password: "",
                   role: person.role,
+                  branchId: person.branchId,
                   departmentId: person.departmentId,
                   startDate: person.startDate ?? "",
                   entitlementOverride: person.entitlementOverride == null ? "" : String(person.entitlementOverride),

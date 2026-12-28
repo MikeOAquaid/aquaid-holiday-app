@@ -11,7 +11,6 @@ type Overview = {
   staffCount: number;
   pendingHolidays: number;
   ongoingSickness: number;
-  futureBranches: string[];
 };
 
 export default function BranchPage() {
@@ -49,7 +48,7 @@ export default function BranchPage() {
     <div className="space-y-4">
       <div>
         <h2 className="text-2xl font-semibold">Branch overview</h2>
-        <p className="text-sm text-slate-600">Admin view for the Birmingham pilot, ready for more AquAid branches later.</p>
+        <p className="text-sm text-slate-600">Admin view for the selected AquAid branch. Head Office can switch branches from the header.</p>
       </div>
       {error ? <p className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-800">{error}</p> : null}
       {saved ? <p className="rounded-xl bg-teal-50 px-3 py-2 text-sm text-teal-800">{saved}</p> : null}
@@ -96,7 +95,7 @@ export default function BranchPage() {
           ))}
         </ul>
         <p className="mt-3 text-sm text-slate-500">
-          Schema is ready for {data.futureBranches.join(", ")} without rewriting tables.
+          Staff and managers only see their own branch. Head Office can view every branch.
         </p>
       </section>
     </div>

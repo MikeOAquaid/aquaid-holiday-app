@@ -1,4 +1,6 @@
+import { assertSameBranch, holidayOwnerBranchId } from "./access";
 import { sql } from "./db";
+import { HttpError } from "./errors";
 import {
   countWorkingDays,
   datesCoveredByLeave,
@@ -36,6 +38,8 @@ type HolidayRow = {
   user_email: string;
   department_id: number;
   department_name: string;
+  branch_id: number;
+  branch_name: string;
   start_date: string;
   end_date: string;
   portion: DayPortion;
@@ -50,13 +54,14 @@ type HolidayRow = {
 
 const HOLIDAY_SELECT = `
   select h.id, h.user_id, u.name as user_name, u.email as user_email,
-         u.department_id, d.name as department_name,
+         u.department_id, d.name as department_name, u.branch_id, b.name as branch_name,
          h.start_date::text as start_date, h.end_date::text as end_date,
          h.portion, h.absence_type, h.note, h.status, h.working_days, h.review_note,
          h.reviewed_at::text as reviewed_at, h.created_at::text as created_at
   from holiday_requests h
   join users u on u.id = h.user_id
   join departments d on d.id = u.department_id
+  join branches b on b.id = u.branch_id
 `;
 
 export function mapHoliday(row: HolidayRow): HolidayRequest {
@@ -67,6 +72,8 @@ export function mapHoliday(row: HolidayRow): HolidayRequest {
     userEmail: row.user_email,
     departmentId: row.department_id,
     departmentName: row.department_name,
+    branchId: row.branch_id,
+    branchName: row.branch_name,
     startDate: row.start_date,
     endDate: row.end_date,
     portion: row.portion,
@@ -245,11 +252,11 @@ export async function cancelHolidayRequest(user: SessionUser, id: number): Promi
 }
 
 export async function listPendingApprovals(
-  branchId: number,
+  branchId: number | null,
 ): Promise<Array<HolidayRequest & { clash: ClashReport; warnings: PolicyWarnings }>> {
   const rows = await sql<HolidayRow>(
     `${HOLIDAY_SELECT}
-     where u.branch_id = $1 and h.status = 'pending'
+     where ($1::int is null or u.branch_id = $1) and h.status = 'pending'
      order by h.start_date, h.id`,
     [branchId],
   );
@@ -340,8 +347,9 @@ export async function reviewHoliday(
 ): Promise<HolidayRequest> {
   const holiday = await getHoliday(id);
   if (!holiday) throw new Error("Holiday request not found.");
-  const owner = await sql<{ branch_id: number }>("select branch_id from users where id = $1", [holiday.userId]);
-  if (owner[0]?.branch_id !== manager.branchId) throw new Error("Holiday request not found.");
+  const ownerBranchId = await holidayOwnerBranchId(id);
+  if (ownerBranchId == null) throw new Error("Holiday request not found.");
+  assertSameBranch(manager, ownerBranchId);
   if (holiday.status !== "pending") throw new Error("Only pending requests can be reviewed.");
   await sql(
     `update holiday_requests
@@ -365,26 +373,28 @@ export async function departmentCalendar(
   departmentId: number,
   year: number,
   statuses: Array<"approved" | "pending"> = ["approved", "pending"],
+  branchId?: number | null,
 ): Promise<HolidayRequest[]> {
   const rows = await sql<HolidayRow>(
     `${HOLIDAY_SELECT}
      where u.department_id = $1 and h.status = any($3::text[])
        and extract(year from h.start_date) = $2
+       and ($4::int is null or u.branch_id = $4)
      order by h.start_date, u.name`,
-    [departmentId, year, statuses],
+    [departmentId, year, statuses, branchId ?? null],
   );
   return rows.map(mapHoliday);
 }
 
 export async function teamHolidays(
-  branchId: number,
+  branchId: number | null,
   year: number,
   departmentId?: number,
 ): Promise<HolidayRequest[]> {
   const rows = departmentId
     ? await sql<HolidayRow>(
         `${HOLIDAY_SELECT}
-         where u.branch_id = $1 and u.department_id = $2
+         where ($1::int is null or u.branch_id = $1) and u.department_id = $2
            and h.status in ('pending', 'approved')
            and extract(year from h.start_date) = $3
          order by h.start_date, u.name`,
@@ -392,13 +402,19 @@ export async function teamHolidays(
       )
     : await sql<HolidayRow>(
         `${HOLIDAY_SELECT}
-         where u.branch_id = $1
+         where ($1::int is null or u.branch_id = $1)
            and h.status in ('pending', 'approved')
            and extract(year from h.start_date) = $2
          order by h.start_date, u.name`,
         [branchId, year],
       );
   return rows.map(mapHoliday);
+}
+
+export async function assertHolidayAccess(actor: SessionUser, holidayId: number): Promise<void> {
+  const ownerBranchId = await holidayOwnerBranchId(holidayId);
+  if (ownerBranchId == null) throw new HttpError("Holiday request not found.", 404);
+  assertSameBranch(actor, ownerBranchId);
 }
 
 export function leaveCoversDate(holiday: HolidayRequest, date: string): boolean {

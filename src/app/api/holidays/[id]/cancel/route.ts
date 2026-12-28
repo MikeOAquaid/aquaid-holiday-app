@@ -1,5 +1,5 @@
 import { cancelHolidayRequest } from "@/lib/holidays";
-import { error, isResponse, json, requireUser } from "@/lib/http";
+import { fromError, isResponse, json, requireUser } from "@/lib/http";
 
 export async function POST(_request: Request, context: { params: Promise<{ id: string }> }) {
   const user = await requireUser();
@@ -9,6 +9,6 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
     await cancelHolidayRequest(user, Number(id));
     return json({ ok: true });
   } catch (err) {
-    return error(err instanceof Error ? err.message : "Could not cancel the request.");
+    return fromError(err, "Could not cancel the request.");
   }
 }

@@ -41,13 +41,15 @@ export default function HomePage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-2xl font-semibold">Hello{user ? `, ${user.name.split(" ")[0]}` : ""}</h2>
-          <p className="text-sm text-slate-600">Your January–December holiday allowance for Birmingham.</p>
+          <p className="text-sm text-slate-600">
+            Your January–December holiday allowance{user ? ` for ${user.branchName}` : ""}.
+          </p>
         </div>
         <YearSwitch year={year} onChange={setYear} />
       </div>
       {error ? <p className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-800">{error}</p> : null}
       <InstallTip dismissible />
-      {user?.role === "staff" ? <SicknessCallout compact /> : null}
+      {user?.role === "staff" ? <SicknessCallout compact managerName={user.branchManagerName} /> : null}
       <p>
         <Link href="/set-password" className="text-sm font-semibold text-[#0e7490] underline">
           Change password

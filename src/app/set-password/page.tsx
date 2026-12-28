@@ -46,7 +46,9 @@ export default function SetPasswordPage() {
   return (
     <div className="min-h-screen bg-[#0b3d4c] px-4 py-8">
       <form onSubmit={onSubmit} className="mx-auto max-w-md space-y-4 rounded-3xl bg-white p-5 text-[#163044] shadow-xl">
-        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#0e7490]">AquAid Birmingham</p>
+        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#0e7490]">
+          AquAid{user.branchName ? ` · ${user.branchName}` : ""}
+        </p>
         <h1 className="text-2xl font-semibold">{forced ? "Set your new password" : "Change password"}</h1>
         <p className="text-sm text-slate-600">
           {forced

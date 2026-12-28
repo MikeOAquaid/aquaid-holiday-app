@@ -1,6 +1,6 @@
-# AquAid Birmingham · Staff Holiday & Sickness
+# AquAid · Staff Holiday & Sickness
 
-Pilot web app for AquAid Birmingham, using Attendance, Holidays & Absence Policy V2.1 (Dec 2026).
+Web app for every AquAid branch, using Attendance, Holidays & Absence Policy V2.1 (Dec 2026). Staff and branch managers only see their own branch. Head Office can view and manage every branch.
 
 ## Run locally
 
@@ -11,15 +11,23 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000).
 
-## Pilot test accounts
+## Test accounts
 
 | Role | Email | Password |
 | --- | --- | --- |
-| Admin | michael.odonoghue@aquaid.test | AquAidAdmin1 |
-| Manager | andrew.sutherland@aquaid.test | AquAidManager1 |
-| Staff | marc.newman@aquaid.test | AquAidStaff1 |
+| Head Office super-admin | mikeo@aquaidwatercoolers.co.uk | AquAidAdmin1 |
+| Birmingham manager | andrew.sutherland@aquaid.test | AquAidManager1 |
+| Birmingham staff | marc.newman@aquaid.test | AquAidStaff1 |
 
-Other seeded Birmingham staff use `AquAidStaff1`.
+Other seeded Birmingham staff use `AquAidStaff1`. Other branches start with no staff.
+
+## Branch isolation
+
+- Birmingham, Essex, Southcoast, Scotland, Liverpool, Carlisle, Newmarket, and Brasswell share one app.
+- Staff and branch managers only see people, holidays, calendars, and sickness for their own `branch_id`.
+- Cross-branch reads and writes from a branch user return no other-branch records, and writes return HTTP 403.
+- Head Office (`super_admin`) can switch between All branches and any individual branch.
+- Sickness stays manager-only. Staff cannot log sickness and cannot see colleagues' sickness, even in their own branch.
 
 ## Policy V2.1
 
@@ -35,3 +43,11 @@ Other seeded Birmingham staff use `AquAidStaff1`.
 Administration, Route Managers, Installers, Sales. Each starts with max off 1 and can be edited by managers.
 
 The seeded pending Route Managers request from Marc Newman overlaps Daniel Walker's approved leave, so the clash warning is visible when Andrew Sutherland opens Approvals.
+
+## Isolation checks
+
+```bash
+npm run build
+npm run start
+npm run test:isolation
+```

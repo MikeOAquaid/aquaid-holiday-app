@@ -1,4 +1,5 @@
-import { error, isResponse, json, requireManager } from "@/lib/http";
+import { assertStaffAccess } from "@/lib/sickness";
+import { fromError, isResponse, json, requireManager } from "@/lib/http";
 import { updateStaff } from "@/lib/people";
 import type { Role } from "@/lib/types";
 
@@ -12,6 +13,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     password?: string;
     role?: Role;
     departmentId?: number;
+    branchId?: number;
     startDate?: string | null;
     entitlementOverride?: number | null;
     jobTitle?: string | null;
@@ -19,20 +21,27 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     active?: boolean;
   } | null;
   try {
-    const staff = await updateStaff(user, Number(id), {
-      name: body?.name ?? "",
-      email: body?.email ?? "",
-      password: body?.password,
-      role: body?.role ?? "staff",
-      departmentId: Number(body?.departmentId),
-      startDate: body?.startDate,
-      entitlementOverride: body?.entitlementOverride,
-      jobTitle: body?.jobTitle,
-      profileNote: body?.profileNote,
-      active: body?.active ?? true,
-    });
+    await assertStaffAccess(user, Number(id));
+    const staff = await updateStaff(
+      user,
+      Number(id),
+      {
+        name: body?.name ?? "",
+        email: body?.email ?? "",
+        password: body?.password,
+        role: body?.role ?? "staff",
+        departmentId: Number(body?.departmentId),
+        branchId: body?.branchId,
+        startDate: body?.startDate,
+        entitlementOverride: body?.entitlementOverride,
+        jobTitle: body?.jobTitle,
+        profileNote: body?.profileNote,
+        active: body?.active ?? true,
+      },
+      body?.branchId,
+    );
     return json({ staff });
   } catch (err) {
-    return error(err instanceof Error ? err.message : "Could not update the staff member.");
+    return fromError(err, "Could not update the staff member.");
   }
 }

@@ -23,6 +23,12 @@ export async function POST(request: Request) {
 
   const token = await createSession(user.id);
   const response = json({ user: toSessionUser(user) });
+  response.cookies.set("aquaid_branch_scope", "all", {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+  });
   response.cookies.set(SESSION_COOKIE, token, sessionCookieOptions(sessionExpiryDate()));
   return response;
 }

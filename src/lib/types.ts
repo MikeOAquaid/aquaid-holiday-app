@@ -1,13 +1,21 @@
-export type Role = "staff" | "manager" | "admin";
+export type Role = "staff" | "manager" | "admin" | "super_admin";
 export type HolidayStatus = "pending" | "approved" | "declined" | "cancelled";
 export type DayPortion = "full" | "am" | "pm";
 export type AbsenceType = "holiday" | "appointment";
 export type SicknessCategory = "Cold/Flu" | "Injury" | "Medical" | "Stomach/Bug" | "Other";
 
+export type Branch = {
+  id: number;
+  slug: string;
+  name: string;
+  managerName: string | null;
+};
+
 export type SessionUser = {
   id: number;
   branchId: number;
   branchName: string;
+  branchManagerName: string | null;
   departmentId: number;
   departmentName: string;
   email: string;
@@ -20,6 +28,9 @@ export type SessionUser = {
   profileNote: string | null;
   mustChangePassword: boolean;
   active: boolean;
+  canViewAllBranches: boolean;
+  viewBranchId: number | null;
+  viewBranchName: string;
 };
 
 export type Allowance = {
@@ -48,6 +59,8 @@ export type HolidayRequest = {
   userEmail: string;
   departmentId: number;
   departmentName: string;
+  branchId?: number;
+  branchName?: string;
   startDate: string;
   endDate: string;
   portion: DayPortion;
@@ -92,6 +105,8 @@ export type SicknessRecord = {
   userId: number;
   userName: string;
   departmentName: string;
+  branchId?: number;
+  branchName?: string;
   startDate: string;
   endDate: string | null;
   ongoing: boolean;
@@ -109,6 +124,7 @@ export type SicknessRecord = {
 export type Department = {
   id: number;
   branchId: number;
+  branchName?: string;
   name: string;
   maxOffAtOnce: number;
   staffCount: number;
@@ -119,6 +135,8 @@ export type StaffMember = {
   name: string;
   email: string;
   role: Role;
+  branchId: number;
+  branchName: string;
   departmentId: number;
   departmentName: string;
   annualEntitlement: number;
@@ -140,6 +158,14 @@ export const SICKNESS_CATEGORIES: SicknessCategory[] = [
   "Other",
 ];
 
+export function isSuperAdmin(role: Role): boolean {
+  return role === "super_admin";
+}
+
+export function isAdminRole(role: Role): boolean {
+  return role === "admin" || role === "super_admin";
+}
+
 export function isManagerRole(role: Role): boolean {
-  return role === "manager" || role === "admin";
+  return role === "manager" || role === "admin" || role === "super_admin";
 }
