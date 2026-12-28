@@ -2,14 +2,14 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "AquAid · Staff Holiday & Sickness",
-  description: "Holiday booking, department clash checks, and sickness recording for AquAid branches.",
-  applicationName: "AquAid Leave",
+  title: "AquAid Holidays",
+  description: "Holiday booking and department clash checks for AquAid branches.",
+  applicationName: "AquAid Holidays",
   manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
-    title: "AquAid Leave",
+    title: "AquAid Holidays",
   },
   icons: {
     icon: [
@@ -33,7 +33,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <head>
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-        <meta name="apple-mobile-web-app-title" content="AquAid Leave" />
+        <meta name="apple-mobile-web-app-title" content="AquAid Holidays" />
         <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
         <link rel="manifest" href="/manifest.webmanifest" />
       </head>

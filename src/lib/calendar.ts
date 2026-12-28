@@ -44,12 +44,20 @@ export function isWorkingDay(iso: string): boolean {
   return !isWeekend(iso) && !isBankHoliday(iso);
 }
 
+export const DEFAULT_HOLIDAY_YEAR = 2027;
+export const HOLIDAY_YEARS = [2027, 2028] as const;
+
 export function holidayYearOf(iso: string): number {
   return Number(iso.slice(0, 4));
 }
 
 export function isSupportedHolidayYear(year: number): boolean {
-  return year === 2026 || year === 2027;
+  return year === 2027 || year === 2028;
+}
+
+export function parseHolidayYear(raw: string | null | undefined, fallback = DEFAULT_HOLIDAY_YEAR): number {
+  const year = Number(raw ?? fallback);
+  return isSupportedHolidayYear(year) ? year : fallback;
 }
 
 export function countWorkingDays(start: string, end: string, portion: DayPortion): number {

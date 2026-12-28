@@ -1,4 +1,4 @@
-# AquAid · Staff Holiday & Sickness
+# AquAid Holidays
 
 Web app for every AquAid branch, using Attendance, Holidays & Absence Policy V2.1 (Dec 2026). Staff and branch managers only see their own branch. Head Office can view and manage every branch.
 
@@ -17,9 +17,10 @@ Open [http://localhost:3000](http://localhost:3000).
 | --- | --- | --- |
 | Head Office super-admin | mikeo@aquaidwatercoolers.co.uk | AquAidAdmin1 |
 | Birmingham manager | andrew.sutherland@aquaid.test | AquAidManager1 |
+| Liverpool manager | neil.roberts@aquaidwatercoolers.co.uk | AquAidStaff1 |
 | Birmingham staff | marc.newman@aquaid.test | AquAidStaff1 |
 
-Other seeded Birmingham staff use `AquAidStaff1`. Other branches start with no staff.
+Other seeded Birmingham and Liverpool staff use `AquAidStaff1`. The holiday year starts on 2027.
 
 ## Branch isolation
 
@@ -28,6 +29,15 @@ Other seeded Birmingham staff use `AquAidStaff1`. Other branches start with no s
 - Cross-branch reads and writes from a branch user return no other-branch records, and writes return HTTP 403.
 - Head Office (`super_admin`) can switch between All branches and any individual branch.
 - Sickness stays manager-only. Staff cannot log sickness and cannot see colleagues' sickness, even in their own branch.
+
+## Holiday request emails
+
+When a staff member submits a holiday request, the app emails every active `manager` on that branch. Configure either:
+
+- `RESEND_API_KEY` and optional `EMAIL_FROM` (default `AquAid Holidays <onboarding@resend.dev>`)
+- or `SMTP_HOST`, `SMTP_PORT` (default 587), `SMTP_USER`, `SMTP_PASS`, and `EMAIL_FROM`
+
+Set `APP_URL` for the review link in the email. If neither mail provider is configured, the request still saves and the server logs a short skip message.
 
 ## Policy V2.1
 

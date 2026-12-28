@@ -1,4 +1,6 @@
 import { resolveViewBranchId } from "@/lib/access";
+import { parseHolidayYear } from "@/lib/calendar";
+import { notifyBranchManagersOfHolidayRequest } from "@/lib/email";
 import { createHolidayRequest, listHolidaysForUser, previewPolicyWarnings, teamHolidays } from "@/lib/holidays";
 import { error, fromError, isResponse, json, requireUser } from "@/lib/http";
 import { isManagerRole, type AbsenceType, type DayPortion } from "@/lib/types";
@@ -19,8 +21,7 @@ export async function GET(request: Request) {
       return error(err instanceof Error ? err.message : "Could not check policy warnings.");
     }
   }
-  const year = Number(url.searchParams.get("year") ?? "2027");
-  const holidayYear = year === 2026 ? 2026 : 2027;
+  const holidayYear = parseHolidayYear(url.searchParams.get("year"));
   if (url.searchParams.get("scope") === "team" && isManagerRole(user.role)) {
     const branchId = await resolveViewBranchId(user, request);
     return json({ requests: await teamHolidays(branchId, holidayYear) });
@@ -47,6 +48,7 @@ export async function POST(request: Request) {
       absenceType: body?.absenceType ?? "holiday",
       note: body?.note,
     });
+    await notifyBranchManagersOfHolidayRequest(user, created);
     return json({ request: created, warnings: created.warnings }, 201);
   } catch (err) {
     return fromError(err, "Could not submit the request.");

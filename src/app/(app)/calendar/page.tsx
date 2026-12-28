@@ -3,12 +3,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { YearSwitch } from "@/components/YearSwitch";
 import { absenceTypeLabel, api, portionLabel } from "@/lib/client";
-import { daysInMonth, formatUkDateShort, monthLabel } from "@/lib/calendar";
+import { daysInMonth, DEFAULT_HOLIDAY_YEAR, formatUkDateShort, monthLabel } from "@/lib/calendar";
 import type { Department, HolidayRequest, SessionUser, SicknessRecord } from "@/lib/types";
 
 export default function CalendarPage() {
-  const [year, setYear] = useState(2026);
-  const [month, setMonth] = useState(12);
+  const [year, setYear] = useState(DEFAULT_HOLIDAY_YEAR);
+  const [month, setMonth] = useState(1);
   const [departmentId, setDepartmentId] = useState<number | "">("");
   const [departments, setDepartments] = useState<Department[]>([]);
   const [holidays, setHolidays] = useState<HolidayRequest[]>([]);

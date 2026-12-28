@@ -1,6 +1,6 @@
 {
-  "name": "AquAid Holiday & Sickness",
-  "short_name": "AquAid Leave",
+  "name": "AquAid Holidays",
+  "short_name": "AquAid Holidays",
   "description": "Request holiday and check department cover for AquAid branches.",
   "start_url": "/",
   "scope": "/",

@@ -1,5 +1,5 @@
 import { hashPassword } from "./auth";
-import { BANK_HOLIDAYS } from "./bank-holidays";
+import { BANK_HOLIDAYS, SCOTLAND_BANK_HOLIDAYS } from "./bank-holidays";
 import { countWorkingDays, type DayPortion } from "./calendar";
 import { entitlementFromStartDate } from "./policy";
 
@@ -160,13 +160,168 @@ const USERS: SeedUser[] = [
   },
 ];
 
+const LIVERPOOL_USERS: SeedUser[] = [
+  {
+    name: "Neil Roberts",
+    email: "neil.roberts@aquaidwatercoolers.co.uk",
+    password: "AquAidStaff1",
+    role: "manager",
+    department: "Administration",
+    startDate: "2021-12-13",
+  },
+  {
+    name: "Annette Parr",
+    email: "annette.parr@aquaid.test",
+    password: "AquAidStaff1",
+    role: "staff",
+    department: "Administration",
+    startDate: "2008-08-20",
+  },
+  {
+    name: "Julie Rennison",
+    email: "julie.rennison@aquaid.test",
+    password: "AquAidStaff1",
+    role: "staff",
+    department: "Administration",
+    startDate: "2011-10-03",
+  },
+  {
+    name: "Tony Rennison",
+    email: "tony.rennison@aquaid.test",
+    password: "AquAidStaff1",
+    role: "staff",
+    department: "Administration",
+    startDate: "2013-01-28",
+  },
+  {
+    name: "Paul Hill",
+    email: "paul.hill@aquaid.test",
+    password: "AquAidStaff1",
+    role: "staff",
+    department: "Installers",
+    startDate: "2010-08-16",
+  },
+  {
+    name: "Paula Cornett",
+    email: "paula.cornett@aquaid.test",
+    password: "AquAidStaff1",
+    role: "staff",
+    department: "Installers",
+    startDate: "2022-01-04",
+  },
+  {
+    name: "Cristian Tanasa",
+    email: "cristian.tanasa@aquaid.test",
+    password: "AquAidStaff1",
+    role: "staff",
+    department: "Installers",
+    startDate: "2022-04-22",
+  },
+  {
+    name: "James Kirkham",
+    email: "james.kirkham@aquaid.test",
+    password: "AquAidStaff1",
+    role: "staff",
+    department: "Installers",
+    startDate: "2026-07-31",
+  },
+  {
+    name: "Jon Stokes",
+    email: "jon.stokes@aquaid.test",
+    password: "AquAidStaff1",
+    role: "staff",
+    department: "Route Managers",
+    startDate: "2015-03-17",
+  },
+  {
+    name: "Philip Buchanan",
+    email: "philip.buchanan@aquaid.test",
+    password: "AquAidStaff1",
+    role: "staff",
+    department: "Route Managers",
+    startDate: "2023-03-25",
+  },
+  {
+    name: "Paul Robinson",
+    email: "paul.robinson@aquaid.test",
+    password: "AquAidStaff1",
+    role: "staff",
+    department: "Route Managers",
+    startDate: "2025-03-24",
+  },
+  {
+    name: "Stephen Gandy",
+    email: "stephen.gandy@aquaid.test",
+    password: "AquAidStaff1",
+    role: "staff",
+    department: "Route Managers",
+    startDate: "2025-09-01",
+  },
+  {
+    name: "Adam Draper",
+    email: "adam.draper@aquaid.test",
+    password: "AquAidStaff1",
+    role: "staff",
+    department: "Sales",
+    startDate: "2016-10-03",
+  },
+];
+
+async function userExists(query: Query, email: string): Promise<boolean> {
+  const rows = await query<{ id: number }>("select id from users where lower(email) = lower($1) limit 1", [email]);
+  return Boolean(rows[0]);
+}
+
+async function insertSeedUsers(
+  query: Query,
+  branchId: number,
+  users: SeedUser[],
+): Promise<Map<string, number>> {
+  const departmentIds = new Map<string, number>();
+  for (const department of DEPARTMENTS) {
+    const rows = await query<{ id: number }>(
+      `select id from departments where branch_id = $1 and name = $2`,
+      [branchId, department.name],
+    );
+    departmentIds.set(department.name, rows[0].id);
+  }
+
+  const userIds = new Map<string, number>();
+  for (const user of users) {
+    const passwordHash = await hashPassword(user.password);
+    const allowance = entitlementFromStartDate(user.startDate, 2027).allowance;
+    const rows = await query<{ id: number }>(
+      `insert into users (
+         branch_id, department_id, email, password_hash, name, role, annual_entitlement,
+         start_date, job_title, profile_note, must_change_password, active
+       ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, false, true)
+       on conflict (email) do nothing
+       returning id`,
+      [
+        branchId,
+        departmentIds.get(user.department),
+        user.email,
+        passwordHash,
+        user.name,
+        user.role,
+        allowance,
+        user.startDate,
+        user.jobTitle ?? null,
+        user.profileNote ?? null,
+      ],
+    );
+    if (rows[0]) userIds.set(user.email, rows[0].id);
+  }
+  return userIds;
+}
+
 export async function seedIfEmpty(query: Query): Promise<void> {
-  for (const holiday of BANK_HOLIDAYS) {
+  for (const holiday of [...BANK_HOLIDAYS, ...SCOTLAND_BANK_HOLIDAYS]) {
     await query(
       `insert into bank_holidays (holiday_date, name, region)
-       values ($1, $2, 'england-wales')
+       values ($1, $2, $3)
        on conflict (holiday_date) do nothing`,
-      [holiday.date, holiday.name],
+      [holiday.date, holiday.name, holiday.region ?? "england-wales"],
     );
   }
 
@@ -189,69 +344,46 @@ export async function seedIfEmpty(query: Query): Promise<void> {
     }
   }
 
-  const existing = await query<{ count: string }>("select count(*)::text as count from users");
-  if (Number(existing[0]?.count ?? 0) > 0) return;
+  const birminghamMissing = !(await userExists(query, "andrew.sutherland@aquaid.test"));
+  const headOfficeMissing = !(await userExists(query, "mikeo@aquaidwatercoolers.co.uk"));
+  const liverpoolMissing = !(await userExists(query, "neil.roberts@aquaidwatercoolers.co.uk"));
 
   const branchId = branchIds.get("birmingham")!;
-  const departmentIds = new Map<string, number>();
-  for (const department of DEPARTMENTS) {
-    const rows = await query<{ id: number }>(
-      `select id from departments where branch_id = $1 and name = $2`,
-      [branchId, department.name],
-    );
-    departmentIds.set(department.name, rows[0].id);
+  const userIds = birminghamMissing ? await insertSeedUsers(query, branchId, USERS) : new Map<string, number>();
+
+  if (liverpoolMissing) {
+    await insertSeedUsers(query, branchIds.get("liverpool")!, LIVERPOOL_USERS);
   }
 
-  const userIds = new Map<string, number>();
-  for (const user of USERS) {
-    const passwordHash = await hashPassword(user.password);
-    const allowance = entitlementFromStartDate(user.startDate, 2027).allowance;
-    const rows = await query<{ id: number }>(
+  if (headOfficeMissing) {
+    const headOfficeBranchId = branchIds.get("newmarket")!;
+    const headOfficeDept = await query<{ id: number }>(
+      `select id from departments where branch_id = $1 and name = 'Administration'`,
+      [headOfficeBranchId],
+    );
+    const headOfficePassword = await hashPassword("AquAidAdmin1");
+    const headOfficeAllowance = entitlementFromStartDate("2004-01-01", 2027).allowance;
+    await query(
       `insert into users (
          branch_id, department_id, email, password_hash, name, role, annual_entitlement,
-         start_date, job_title, profile_note, active
-       ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, true)
-       returning id`,
+         start_date, job_title, profile_note, must_change_password, active
+       ) values ($1, $2, $3, $4, $5, 'super_admin', $6, $7, $8, $9, false, true)
+       on conflict (email) do nothing`,
       [
-        branchId,
-        departmentIds.get(user.department),
-        user.email,
-        passwordHash,
-        user.name,
-        user.role,
-        allowance,
-        user.startDate,
-        user.jobTitle ?? null,
-        user.profileNote ?? null,
+        headOfficeBranchId,
+        headOfficeDept[0].id,
+        "mikeo@aquaidwatercoolers.co.uk",
+        headOfficePassword,
+        "Michael O'Donoghue",
+        headOfficeAllowance,
+        "2004-01-01",
+        "Head Office",
+        "Sees every AquAid branch.",
       ],
     );
-    userIds.set(user.email, rows[0].id);
   }
 
-  const headOfficeBranchId = branchIds.get("newmarket")!;
-  const headOfficeDept = await query<{ id: number }>(
-    `select id from departments where branch_id = $1 and name = 'Administration'`,
-    [headOfficeBranchId],
-  );
-  const headOfficePassword = await hashPassword("AquAidAdmin1");
-  const headOfficeAllowance = entitlementFromStartDate("2004-01-01", 2027).allowance;
-  await query(
-    `insert into users (
-       branch_id, department_id, email, password_hash, name, role, annual_entitlement,
-       start_date, job_title, profile_note, active
-     ) values ($1, $2, $3, $4, $5, 'super_admin', $6, $7, $8, $9, true)`,
-    [
-      headOfficeBranchId,
-      headOfficeDept[0].id,
-      "mikeo@aquaidwatercoolers.co.uk",
-      headOfficePassword,
-      "Michael O'Donoghue",
-      headOfficeAllowance,
-      "2004-01-01",
-      "Head Office",
-      "Sees every AquAid branch.",
-    ],
-  );
+  if (!birminghamMissing) return;
 
   const managerId = userIds.get("andrew.sutherland@aquaid.test")!;
 
@@ -313,34 +445,15 @@ export async function seedIfEmpty(query: Query): Promise<void> {
     );
   }
 
-  await query(
-    `insert into sickness_records
-      (user_id, start_date, end_date, ongoing, portion, category, notes, fit_note, self_certification, return_to_work, created_by)
-     values ($1, $2, $3, false, 'full', 'Cold/Flu', $4, false, true, true, $5)`,
-    [
-      userIds.get("mick.cox@aquaid.test"),
-      "2026-11-03",
-      "2026-11-05",
-      "Three-day absence. Self-certification completed. No fit note required.",
-      managerId,
-    ],
-  );
-
-  await query(
-    `insert into sickness_records
-      (user_id, start_date, end_date, ongoing, portion, category, notes, fit_note, self_certification, return_to_work, created_by)
-     values ($1, $2, null, true, 'full', 'Injury', $3, false, true, false, $4)`,
-    [
-      userIds.get("keith.bamford@aquaid.test"),
-      "2026-12-16",
-      "Ongoing injury absence. Daily 13:00 updates requested. Fit note still outstanding.",
-      managerId,
-    ],
-  );
 }
 
 export const PILOT_ACCOUNTS = {
   admin: { email: "mikeo@aquaidwatercoolers.co.uk", password: "AquAidAdmin1", name: "Michael O'Donoghue" },
   manager: { email: "andrew.sutherland@aquaid.test", password: "AquAidManager1", name: "Andrew Sutherland" },
+  liverpoolManager: {
+    email: "neil.roberts@aquaidwatercoolers.co.uk",
+    password: "AquAidStaff1",
+    name: "Neil Roberts",
+  },
   staff: { email: "marc.newman@aquaid.test", password: "AquAidStaff1", name: "Marc Newman" },
 };

@@ -207,7 +207,7 @@ export async function createHolidayRequest(
   if (endDate < startDate) throw new Error("The end date must be on or after the start date.");
   const year = holidayYearOf(startDate);
   if (year !== holidayYearOf(endDate) || !isSupportedHolidayYear(year)) {
-    throw new Error("Holiday requests must sit within the 2026 or 2027 holiday year.");
+    throw new Error("Holiday requests must sit within the 2027 or 2028 holiday year.");
   }
   if (portion !== "full" && startDate !== endDate) {
     throw new Error("Half-day bookings must use the same start and end date.");
