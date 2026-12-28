@@ -1,4 +1,6 @@
+import { assertSameBranch, sicknessOwnerBranchId, userBranchId } from "./access";
 import { sql } from "./db";
+import { HttpError } from "./errors";
 import { holidayYearOf, isSupportedHolidayYear, type DayPortion } from "./calendar";
 import { fitNoteRequired } from "./policy";
 import type { SessionUser, SicknessCategory, SicknessRecord } from "./types";
@@ -9,6 +11,8 @@ type SicknessRow = {
   user_id: number;
   user_name: string;
   department_name: string;
+  branch_id: number;
+  branch_name: string;
   start_date: string;
   end_date: string | null;
   ongoing: boolean;
@@ -24,12 +28,14 @@ type SicknessRow = {
 
 const SELECT = `
   select s.id, s.user_id, u.name as user_name, d.name as department_name,
+         u.branch_id, b.name as branch_name,
          s.start_date::text as start_date, s.end_date::text as end_date, s.ongoing,
          s.portion, s.category, s.notes, s.fit_note, s.self_certification, s.return_to_work,
          s.created_at::text as created_at, s.updated_at::text as updated_at
   from sickness_records s
   join users u on u.id = s.user_id
   join departments d on d.id = u.department_id
+  join branches b on b.id = u.branch_id
 `;
 
 function mapRow(row: SicknessRow): SicknessRecord {
@@ -38,6 +44,8 @@ function mapRow(row: SicknessRow): SicknessRecord {
     userId: row.user_id,
     userName: row.user_name,
     departmentName: row.department_name,
+    branchId: row.branch_id,
+    branchName: row.branch_name,
     startDate: row.start_date,
     endDate: row.end_date,
     ongoing: row.ongoing,
@@ -53,11 +61,11 @@ function mapRow(row: SicknessRow): SicknessRecord {
   };
 }
 
-export async function listSickness(branchId: number, year?: number, onlyUserId?: number): Promise<SicknessRecord[]> {
+export async function listSickness(branchId: number | null, year?: number, onlyUserId?: number): Promise<SicknessRecord[]> {
   const rows = year
     ? await sql<SicknessRow>(
         `${SELECT}
-         where u.branch_id = $1
+         where ($1::int is null or u.branch_id = $1)
            and (extract(year from s.start_date) = $2 or s.ongoing = true)
            and ($3::int is null or s.user_id = $3)
          order by s.ongoing desc, s.start_date desc, s.id desc`,
@@ -65,7 +73,7 @@ export async function listSickness(branchId: number, year?: number, onlyUserId?:
       )
     : await sql<SicknessRow>(
         `${SELECT}
-         where u.branch_id = $1
+         where ($1::int is null or u.branch_id = $1)
            and ($2::int is null or s.user_id = $2)
          order by s.ongoing desc, s.start_date desc, s.id desc`,
         [branchId, onlyUserId ?? null],
@@ -73,8 +81,12 @@ export async function listSickness(branchId: number, year?: number, onlyUserId?:
   return rows.map(mapRow);
 }
 
-export async function listSicknessVisibleTo(user: SessionUser, year?: number): Promise<SicknessRecord[]> {
-  if (isManagerRole(user.role)) return listSickness(user.branchId, year);
+export async function listSicknessVisibleTo(
+  user: SessionUser,
+  year?: number,
+  branchId: number | null = user.branchId,
+): Promise<SicknessRecord[]> {
+  if (isManagerRole(user.role)) return listSickness(branchId, year);
   return listSickness(user.branchId, year, user.id);
 }
 
@@ -128,7 +140,8 @@ export async function createSickness(
     "select id, branch_id from users where id = $1 and active = true",
     [input.userId],
   );
-  if (!staff[0] || staff[0].branch_id !== manager.branchId) throw new Error("Staff member not found.");
+  if (!staff[0]) throw new Error("Staff member not found.");
+  assertSameBranch(manager, staff[0].branch_id);
   const inserted = await sql<{ id: number }>(
     `insert into sickness_records
       (user_id, start_date, end_date, ongoing, portion, category, notes, fit_note, self_certification, return_to_work, created_by)
@@ -171,8 +184,9 @@ export async function updateSickness(
   validateSicknessInput(input);
   const existing = await getSickness(id);
   if (!existing) throw new Error("Sickness record not found.");
-  const staff = await sql<{ branch_id: number }>("select branch_id from users where id = $1", [existing.userId]);
-  if (staff[0]?.branch_id !== manager.branchId) throw new Error("Sickness record not found.");
+  const ownerBranchId = await sicknessOwnerBranchId(id);
+  if (ownerBranchId == null) throw new Error("Sickness record not found.");
+  assertSameBranch(manager, ownerBranchId);
   await sql(
     `update sickness_records
      set start_date = $2, end_date = $3, ongoing = $4, portion = $5, category = $6,
@@ -199,9 +213,23 @@ export async function updateSickness(
 export async function deleteSickness(manager: SessionUser, id: number): Promise<void> {
   const existing = await getSickness(id);
   if (!existing) throw new Error("Sickness record not found.");
-  const staff = await sql<{ branch_id: number }>("select branch_id from users where id = $1", [existing.userId]);
-  if (staff[0]?.branch_id !== manager.branchId) throw new Error("Sickness record not found.");
+  const ownerBranchId = await sicknessOwnerBranchId(id);
+  if (ownerBranchId == null) throw new Error("Sickness record not found.");
+  assertSameBranch(manager, ownerBranchId);
   await sql("delete from sickness_records where id = $1", [id]);
+}
+
+export async function assertSicknessAccess(actor: SessionUser, recordId: number): Promise<void> {
+  const ownerBranchId = await sicknessOwnerBranchId(recordId);
+  if (ownerBranchId == null) throw new HttpError("Sickness record not found.", 404);
+  assertSameBranch(actor, ownerBranchId);
+}
+
+export async function assertStaffAccess(actor: SessionUser, staffId: number): Promise<number> {
+  const branchId = await userBranchId(staffId);
+  if (branchId == null) throw new HttpError("Staff member not found.", 404);
+  assertSameBranch(actor, branchId);
+  return branchId;
 }
 
 export function sicknessCoversDate(record: SicknessRecord, date: string, today: string): boolean {

@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "./auth";
-import { isManagerRole, type Role, type SessionUser } from "./types";
+import { HttpError } from "./errors";
+import { isAdminRole, isManagerRole, isSuperAdmin, type Role, type SessionUser } from "./types";
+
+export { HttpError };
 
 export function json(data: unknown, status = 200) {
   return NextResponse.json(data, {
@@ -11,6 +14,11 @@ export function json(data: unknown, status = 200) {
 
 export function error(message: string, status = 400) {
   return json({ error: message }, status);
+}
+
+export function fromError(err: unknown, fallback: string) {
+  if (err instanceof HttpError) return error(err.message, err.status);
+  return error(err instanceof Error ? err.message : fallback);
 }
 
 export async function requireUser(options?: { allowPasswordChange?: boolean }): Promise<SessionUser | NextResponse> {
@@ -32,7 +40,14 @@ export async function requireManager(): Promise<SessionUser | NextResponse> {
 export async function requireAdmin(): Promise<SessionUser | NextResponse> {
   const user = await requireUser();
   if (user instanceof NextResponse) return user;
-  if (user.role !== "admin") return error("Admins only.", 403);
+  if (!isAdminRole(user.role)) return error("Admins only.", 403);
+  return user;
+}
+
+export async function requireSuperAdmin(): Promise<SessionUser | NextResponse> {
+  const user = await requireUser();
+  if (user instanceof NextResponse) return user;
+  if (!isSuperAdmin(user.role)) return error("Head Office only.", 403);
   return user;
 }
 
@@ -41,7 +56,8 @@ export function isResponse(value: SessionUser | NextResponse): value is NextResp
 }
 
 export function canManageRole(actor: Role, target: Role): boolean {
-  if (actor === "admin") return true;
-  if (actor === "manager") return target !== "admin";
+  if (actor === "super_admin") return true;
+  if (actor === "admin") return target !== "super_admin";
+  if (actor === "manager") return target !== "admin" && target !== "super_admin";
   return false;
 }

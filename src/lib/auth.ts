@@ -1,8 +1,9 @@
 import { createHash, randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { cookies } from "next/headers";
+import { BRANCH_SCOPE_COOKIE, getBranch } from "./access";
 import { sql } from "./db";
-import type { Role, SessionUser } from "./types";
+import { isSuperAdmin, type Role, type SessionUser } from "./types";
 
 export const SESSION_COOKIE = "aquaid_session";
 const SESSION_DAYS = 14;
@@ -11,6 +12,7 @@ type UserRow = {
   id: number;
   branch_id: number;
   branch_name: string;
+  branch_manager_name: string | null;
   department_id: number;
   department_name: string;
   email: string;
@@ -37,11 +39,16 @@ export async function verifyPassword(password: string, passwordHash: string): Pr
   return bcrypt.compare(password, passwordHash);
 }
 
-export function toSessionUser(row: UserRow): SessionUser {
+export function toSessionUser(
+  row: UserRow,
+  view?: { viewBranchId: number | null; viewBranchName: string; branchManagerName: string | null },
+): SessionUser {
+  const canViewAllBranches = isSuperAdmin(row.role);
   return {
     id: row.id,
     branchId: row.branch_id,
     branchName: row.branch_name,
+    branchManagerName: view?.branchManagerName ?? row.branch_manager_name,
     departmentId: row.department_id,
     departmentName: row.department_name,
     email: row.email,
@@ -54,11 +61,15 @@ export function toSessionUser(row: UserRow): SessionUser {
     profileNote: row.profile_note,
     mustChangePassword: Boolean(row.must_change_password),
     active: row.active,
+    canViewAllBranches,
+    viewBranchId: view?.viewBranchId ?? (canViewAllBranches ? null : row.branch_id),
+    viewBranchName: view?.viewBranchName ?? (canViewAllBranches ? "All branches" : row.branch_name),
   };
 }
 
 const USER_SELECT = `
-  select u.id, u.branch_id, b.name as branch_name, u.department_id, d.name as department_name,
+  select u.id, u.branch_id, b.name as branch_name, b.manager_name as branch_manager_name,
+         u.department_id, d.name as department_name,
          u.email, u.name, u.role, u.annual_entitlement, u.start_date::text as start_date,
          u.entitlement_override, u.job_title, u.profile_note, u.must_change_password, u.active
   from users u
@@ -68,7 +79,8 @@ const USER_SELECT = `
 
 export async function findUserByEmail(email: string): Promise<(UserRow & { password_hash: string }) | null> {
   const rows = await sql<UserRow & { password_hash: string }>(
-    `select u.id, u.branch_id, b.name as branch_name, u.department_id, d.name as department_name,
+    `select u.id, u.branch_id, b.name as branch_name, b.manager_name as branch_manager_name,
+            u.department_id, d.name as department_name,
             u.email, u.name, u.role, u.annual_entitlement, u.start_date::text as start_date,
             u.entitlement_override, u.job_title, u.profile_note, u.must_change_password, u.active, u.password_hash
      from users u
@@ -97,6 +109,38 @@ export async function destroySession(token: string | undefined): Promise<void> {
   await sql("delete from sessions where id = $1", [hashToken(token)]);
 }
 
+async function withViewScope(row: UserRow): Promise<SessionUser> {
+  if (!isSuperAdmin(row.role)) {
+    return toSessionUser(row, {
+      viewBranchId: row.branch_id,
+      viewBranchName: row.branch_name,
+      branchManagerName: row.branch_manager_name,
+    });
+  }
+  const store = await cookies();
+  const raw = store.get(BRANCH_SCOPE_COOKIE)?.value ?? "all";
+  if (raw === "all" || raw === "") {
+    return toSessionUser(row, {
+      viewBranchId: null,
+      viewBranchName: "All branches",
+      branchManagerName: row.branch_manager_name,
+    });
+  }
+  const branch = await getBranch(Number(raw));
+  if (!branch) {
+    return toSessionUser(row, {
+      viewBranchId: null,
+      viewBranchName: "All branches",
+      branchManagerName: row.branch_manager_name,
+    });
+  }
+  return toSessionUser(row, {
+    viewBranchId: branch.id,
+    viewBranchName: branch.name,
+    branchManagerName: branch.managerName,
+  });
+}
+
 export async function getUserFromToken(token: string | undefined): Promise<SessionUser | null> {
   if (!token) return null;
   const rows = await sql<UserRow>(
@@ -106,7 +150,7 @@ export async function getUserFromToken(token: string | undefined): Promise<Sessi
      limit 1`,
     [hashToken(token)],
   );
-  return rows[0] ? toSessionUser(rows[0]) : null;
+  return rows[0] ? withViewScope(rows[0]) : null;
 }
 
 export async function getCurrentUser(): Promise<SessionUser | null> {

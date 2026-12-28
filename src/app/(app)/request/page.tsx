@@ -18,10 +18,14 @@ export default function RequestPage() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [role, setRole] = useState<SessionUser["role"] | null>(null);
+  const [managerName, setManagerName] = useState<string | null>(null);
 
   useEffect(() => {
     api<{ user: SessionUser }>("/api/me")
-      .then((data) => setRole(data.user.role))
+      .then((data) => {
+        setRole(data.user.role);
+        setManagerName(data.user.branchManagerName);
+      })
       .catch(() => setRole(null));
   }, []);
 
@@ -80,7 +84,7 @@ export default function RequestPage() {
           Warnings do not block the request.
         </p>
       </div>
-      {role === "staff" ? <SicknessCallout /> : null}
+      {role === "staff" ? <SicknessCallout managerName={managerName} /> : null}
       <form onSubmit={onSubmit} className="space-y-4 rounded-2xl bg-white p-4 ring-1 ring-slate-200">
         <fieldset>
           <legend className="text-sm font-medium">Absence type</legend>

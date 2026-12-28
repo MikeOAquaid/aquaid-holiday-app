@@ -1,3 +1,4 @@
+import { resolveViewBranchId } from "@/lib/access";
 import { sql } from "@/lib/db";
 import { error, isResponse, requireManager } from "@/lib/http";
 
@@ -20,10 +21,12 @@ export async function GET(request: Request) {
   const month = monthRaw ? Number(monthRaw) : null;
   if (month != null && (month < 1 || month > 12)) return error("Choose a month from 1 to 12.");
   const type = url.searchParams.get("type") ?? "all";
+  const branchId = await resolveViewBranchId(user, request);
 
   const holidayRows = await sql<{
     name: string;
     email: string;
+    branch: string;
     department: string;
     start_date: string;
     end_date: string;
@@ -33,22 +36,24 @@ export async function GET(request: Request) {
     note: string | null;
     review_note: string | null;
   }>(
-    `select u.name, u.email, d.name as department,
+    `select u.name, u.email, b.name as branch, d.name as department,
             h.start_date::text as start_date, h.end_date::text as end_date,
             h.portion, h.working_days::text as working_days, h.status, h.note, h.review_note
      from holiday_requests h
      join users u on u.id = h.user_id
      join departments d on d.id = u.department_id
-     where u.branch_id = $1
+     join branches b on b.id = u.branch_id
+     where ($1::int is null or u.branch_id = $1)
        and extract(year from h.start_date) = $2
        and ($3::int is null or extract(month from h.start_date) = $3 or extract(month from h.end_date) = $3)
      order by h.start_date, u.name`,
-    [user.branchId, year, month],
+    [branchId, year, month],
   );
 
   const sicknessRows = await sql<{
     name: string;
     email: string;
+    branch: string;
     department: string;
     start_date: string;
     end_date: string | null;
@@ -59,26 +64,28 @@ export async function GET(request: Request) {
     fit_note: boolean;
     return_to_work: boolean;
   }>(
-    `select u.name, u.email, d.name as department,
+    `select u.name, u.email, b.name as branch, d.name as department,
             s.start_date::text as start_date, s.end_date::text as end_date, s.ongoing,
             s.portion, s.category, s.notes, s.fit_note, s.return_to_work
      from sickness_records s
      join users u on u.id = s.user_id
      join departments d on d.id = u.department_id
-     where u.branch_id = $1
+     join branches b on b.id = u.branch_id
+     where ($1::int is null or u.branch_id = $1)
        and extract(year from s.start_date) = $2
        and ($3::int is null or extract(month from s.start_date) = $3
             or (s.end_date is not null and extract(month from s.end_date) = $3)
             or s.ongoing = true)
      order by s.start_date, u.name`,
-    [user.branchId, year, month],
+    [branchId, year, month],
   );
 
   const holidayCsv = toCsv(
-    ["Name", "Email", "Department", "Start", "End", "Portion", "Working days", "Status", "Note", "Review note"],
+    ["Name", "Email", "Branch", "Department", "Start", "End", "Portion", "Working days", "Status", "Note", "Review note"],
     holidayRows.map((r) => [
       r.name,
       r.email,
+      r.branch,
       r.department,
       r.start_date,
       r.end_date,
@@ -93,6 +100,7 @@ export async function GET(request: Request) {
     [
       "Name",
       "Email",
+      "Branch",
       "Department",
       "Start",
       "End",
@@ -106,6 +114,7 @@ export async function GET(request: Request) {
     sicknessRows.map((r) => [
       r.name,
       r.email,
+      r.branch,
       r.department,
       r.start_date,
       r.end_date,
@@ -119,14 +128,15 @@ export async function GET(request: Request) {
   );
 
   const stamp = month ? `${year}-${String(month).padStart(2, "0")}` : String(year);
+  const slug = (user.viewBranchName || user.branchName).toLowerCase().replaceAll(/[^a-z0-9]+/g, "-");
   let body = "";
-  let filename = `aquaid-birmingham-${stamp}.csv`;
+  let filename = `aquaid-${slug}-${stamp}.csv`;
   if (type === "holidays") {
     body = holidayCsv;
-    filename = `aquaid-birmingham-holidays-${stamp}.csv`;
+    filename = `aquaid-${slug}-holidays-${stamp}.csv`;
   } else if (type === "sickness") {
     body = sicknessCsv;
-    filename = `aquaid-birmingham-sickness-${stamp}.csv`;
+    filename = `aquaid-${slug}-sickness-${stamp}.csv`;
   } else {
     body = `HOLIDAYS\n${holidayCsv}\n\nSICKNESS\n${sicknessCsv}\n`;
   }

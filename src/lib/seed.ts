@@ -12,11 +12,22 @@ const DEPARTMENTS = [
   { name: "Sales", maxOff: 1 },
 ] as const;
 
+const BRANCHES = [
+  { name: "Birmingham", slug: "birmingham", managerName: "Andrew Sutherland" },
+  { name: "Essex", slug: "essex", managerName: "Darren Brooks" },
+  { name: "Southcoast", slug: "southcoast", managerName: "Darren Fleming & Nick Short" },
+  { name: "Scotland", slug: "scotland", managerName: "Robert Shaw" },
+  { name: "Liverpool", slug: "liverpool", managerName: "Neil Roberts" },
+  { name: "Carlisle", slug: "carlisle", managerName: "Mark Wallace" },
+  { name: "Newmarket", slug: "newmarket", managerName: "Michael O'Donoghue" },
+  { name: "Brasswell", slug: "brasswell", managerName: "Operations Manager" },
+] as const;
+
 type SeedUser = {
   name: string;
   email: string;
   password: string;
-  role: "staff" | "manager" | "admin";
+  role: "staff" | "manager" | "admin" | "super_admin";
   department: (typeof DEPARTMENTS)[number]["name"];
   startDate: string;
   jobTitle?: string;
@@ -24,14 +35,6 @@ type SeedUser = {
 };
 
 const USERS: SeedUser[] = [
-  {
-    name: "Michael O'Donoghue",
-    email: "michael.odonoghue@aquaid.test",
-    password: "AquAidAdmin1",
-    role: "admin",
-    department: "Administration",
-    startDate: "2004-01-01",
-  },
   {
     name: "Andrew Sutherland",
     email: "andrew.sutherland@aquaid.test",
@@ -167,24 +170,34 @@ export async function seedIfEmpty(query: Query): Promise<void> {
     );
   }
 
+  const branchIds = new Map<string, number>();
+  for (const branch of BRANCHES) {
+    const rows = await query<{ id: number }>(
+      `insert into branches (name, slug, manager_name) values ($1, $2, $3)
+       on conflict (slug) do update set name = excluded.name, manager_name = excluded.manager_name
+       returning id`,
+      [branch.name, branch.slug, branch.managerName],
+    );
+    branchIds.set(branch.slug, rows[0].id);
+    for (const department of DEPARTMENTS) {
+      await query(
+        `insert into departments (branch_id, name, max_off_at_once)
+         values ($1, $2, $3)
+         on conflict (branch_id, name) do nothing`,
+        [rows[0].id, department.name, department.maxOff],
+      );
+    }
+  }
+
   const existing = await query<{ count: string }>("select count(*)::text as count from users");
   if (Number(existing[0]?.count ?? 0) > 0) return;
 
-  const branch = await query<{ id: number }>(
-    `insert into branches (name, slug) values ('Birmingham', 'birmingham')
-     on conflict (slug) do update set name = excluded.name
-     returning id`,
-  );
-  const branchId = branch[0].id;
-
+  const branchId = branchIds.get("birmingham")!;
   const departmentIds = new Map<string, number>();
   for (const department of DEPARTMENTS) {
     const rows = await query<{ id: number }>(
-      `insert into departments (branch_id, name, max_off_at_once)
-       values ($1, $2, $3)
-       on conflict (branch_id, name) do update set max_off_at_once = excluded.max_off_at_once
-       returning id`,
-      [branchId, department.name, department.maxOff],
+      `select id from departments where branch_id = $1 and name = $2`,
+      [branchId, department.name],
     );
     departmentIds.set(department.name, rows[0].id);
   }
@@ -214,6 +227,31 @@ export async function seedIfEmpty(query: Query): Promise<void> {
     );
     userIds.set(user.email, rows[0].id);
   }
+
+  const headOfficeBranchId = branchIds.get("newmarket")!;
+  const headOfficeDept = await query<{ id: number }>(
+    `select id from departments where branch_id = $1 and name = 'Administration'`,
+    [headOfficeBranchId],
+  );
+  const headOfficePassword = await hashPassword("AquAidAdmin1");
+  const headOfficeAllowance = entitlementFromStartDate("2004-01-01", 2027).allowance;
+  await query(
+    `insert into users (
+       branch_id, department_id, email, password_hash, name, role, annual_entitlement,
+       start_date, job_title, profile_note, active
+     ) values ($1, $2, $3, $4, $5, 'super_admin', $6, $7, $8, $9, true)`,
+    [
+      headOfficeBranchId,
+      headOfficeDept[0].id,
+      "mikeo@aquaidwatercoolers.co.uk",
+      headOfficePassword,
+      "Michael O'Donoghue",
+      headOfficeAllowance,
+      "2004-01-01",
+      "Head Office",
+      "Sees every AquAid branch.",
+    ],
+  );
 
   const managerId = userIds.get("andrew.sutherland@aquaid.test")!;
 
@@ -302,7 +340,7 @@ export async function seedIfEmpty(query: Query): Promise<void> {
 }
 
 export const PILOT_ACCOUNTS = {
-  admin: { email: "michael.odonoghue@aquaid.test", password: "AquAidAdmin1", name: "Michael O'Donoghue" },
+  admin: { email: "mikeo@aquaidwatercoolers.co.uk", password: "AquAidAdmin1", name: "Michael O'Donoghue" },
   manager: { email: "andrew.sutherland@aquaid.test", password: "AquAidManager1", name: "Andrew Sutherland" },
   staff: { email: "marc.newman@aquaid.test", password: "AquAidStaff1", name: "Marc Newman" },
 };

@@ -1,6 +1,7 @@
-import { createHolidayRequest, listHolidaysForUser, previewPolicyWarnings } from "@/lib/holidays";
-import { error, isResponse, json, requireUser } from "@/lib/http";
-import type { AbsenceType, DayPortion } from "@/lib/types";
+import { resolveViewBranchId } from "@/lib/access";
+import { createHolidayRequest, listHolidaysForUser, previewPolicyWarnings, teamHolidays } from "@/lib/holidays";
+import { error, fromError, isResponse, json, requireUser } from "@/lib/http";
+import { isManagerRole, type AbsenceType, type DayPortion } from "@/lib/types";
 
 export async function GET(request: Request) {
   const user = await requireUser();
@@ -19,7 +20,12 @@ export async function GET(request: Request) {
     }
   }
   const year = Number(url.searchParams.get("year") ?? "2027");
-  const requests = await listHolidaysForUser(user.id, year === 2026 ? 2026 : 2027);
+  const holidayYear = year === 2026 ? 2026 : 2027;
+  if (url.searchParams.get("scope") === "team" && isManagerRole(user.role)) {
+    const branchId = await resolveViewBranchId(user, request);
+    return json({ requests: await teamHolidays(branchId, holidayYear) });
+  }
+  const requests = await listHolidaysForUser(user.id, holidayYear);
   return json({ requests });
 }
 
@@ -43,6 +49,6 @@ export async function POST(request: Request) {
     });
     return json({ request: created, warnings: created.warnings }, 201);
   } catch (err) {
-    return error(err instanceof Error ? err.message : "Could not submit the request.");
+    return fromError(err, "Could not submit the request.");
   }
 }

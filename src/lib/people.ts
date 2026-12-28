@@ -1,40 +1,47 @@
+import { assertSameBranch, departmentBranchId } from "./access";
 import { hashPassword } from "./auth";
 import { sql } from "./db";
+import { HttpError } from "./errors";
 import { entitlementFromStartDate } from "./policy";
-import type { Department, Role, SessionUser, StaffMember } from "./types";
+import { isSuperAdmin, type Department, type Role, type SessionUser, type StaffMember } from "./types";
 
-export async function listDepartments(branchId: number): Promise<Department[]> {
+export async function listDepartments(branchId: number | null): Promise<Department[]> {
   const rows = await sql<{
     id: number;
     branch_id: number;
+    branch_name: string;
     name: string;
     max_off_at_once: number;
     staff_count: string;
   }>(
-    `select d.id, d.branch_id, d.name, d.max_off_at_once,
+    `select d.id, d.branch_id, b.name as branch_name, d.name, d.max_off_at_once,
             count(u.id) filter (where u.active = true)::text as staff_count
      from departments d
+     join branches b on b.id = d.branch_id
      left join users u on u.department_id = d.id
-     where d.branch_id = $1
-     group by d.id
-     order by d.name`,
+     where ($1::int is null or d.branch_id = $1)
+     group by d.id, b.name
+     order by b.name, d.name`,
     [branchId],
   );
   return rows.map((row) => ({
     id: row.id,
     branchId: row.branch_id,
+    branchName: row.branch_name,
     name: row.name,
     maxOffAtOnce: Number(row.max_off_at_once),
     staffCount: Number(row.staff_count),
   }));
 }
 
-export async function listStaff(branchId: number, year = 2027): Promise<StaffMember[]> {
+export async function listStaff(branchId: number | null, year = 2027): Promise<StaffMember[]> {
   const rows = await sql<{
     id: number;
     name: string;
     email: string;
     role: Role;
+    branch_id: number;
+    branch_name: string;
     department_id: number;
     department_name: string;
     annual_entitlement: string | number;
@@ -44,13 +51,15 @@ export async function listStaff(branchId: number, year = 2027): Promise<StaffMem
     profile_note: string | null;
     active: boolean;
   }>(
-    `select u.id, u.name, u.email, u.role, u.department_id, d.name as department_name,
+    `select u.id, u.name, u.email, u.role, u.branch_id, b.name as branch_name,
+            u.department_id, d.name as department_name,
             u.annual_entitlement, u.start_date::text as start_date, u.entitlement_override,
             u.job_title, u.profile_note, u.active
      from users u
      join departments d on d.id = u.department_id
-     where u.branch_id = $1
-     order by u.active desc, d.name, u.name`,
+     join branches b on b.id = u.branch_id
+     where ($1::int is null or u.branch_id = $1)
+     order by u.active desc, b.name, d.name, u.name`,
     [branchId],
   );
   return rows.map((row) => {
@@ -61,6 +70,8 @@ export async function listStaff(branchId: number, year = 2027): Promise<StaffMem
       name: row.name,
       email: row.email,
       role: row.role,
+      branchId: row.branch_id,
+      branchName: row.branch_name,
       departmentId: row.department_id,
       departmentName: row.department_name,
       annualEntitlement: tier.allowance,
@@ -97,7 +108,7 @@ export async function createDepartment(branchId: number, name: string, maxOffAtO
 }
 
 export async function updateDepartment(
-  branchId: number,
+  actor: SessionUser,
   id: number,
   name: string,
   maxOffAtOnce: number,
@@ -107,6 +118,9 @@ export async function updateDepartment(
   if (!Number.isInteger(maxOffAtOnce) || maxOffAtOnce < 0) {
     throw new Error("Max off at once must be a whole number of 0 or more.");
   }
+  const branchId = await departmentBranchId(id);
+  if (branchId == null) throw new Error("Department not found.");
+  assertSameBranch(actor, branchId);
   const result = await sql<{ id: number }>(
     `update departments set name = $3, max_off_at_once = $4
      where id = $1 and branch_id = $2
@@ -120,7 +134,10 @@ export async function updateDepartment(
   return updated;
 }
 
-export async function deleteDepartment(branchId: number, id: number): Promise<void> {
+export async function deleteDepartment(actor: SessionUser, id: number): Promise<void> {
+  const branchId = await departmentBranchId(id);
+  if (branchId == null) throw new Error("Department not found.");
+  assertSameBranch(actor, branchId);
   const staff = await sql<{ count: string }>(
     "select count(*)::text as count from users where department_id = $1",
     [id],
@@ -141,6 +158,7 @@ type StaffInput = {
   password?: string;
   role: Role;
   departmentId: number;
+  branchId?: number;
   startDate?: string | null;
   entitlementOverride?: number | null;
   jobTitle?: string | null;
@@ -155,16 +173,24 @@ function normaliseDate(value?: string | null): string | null {
   return value;
 }
 
-export async function createStaff(actor: SessionUser, input: StaffInput): Promise<StaffMember> {
+function assertAssignableRole(actor: SessionUser, role: Role) {
+  if (role === "super_admin" && !isSuperAdmin(actor.role)) {
+    throw new HttpError("Only Head Office can create a super-admin account.", 403);
+  }
+  if (actor.role !== "admin" && actor.role !== "super_admin" && (role === "admin" || role === "super_admin")) {
+    throw new Error("Only admins can create admin accounts.");
+  }
+}
+
+export async function createStaff(actor: SessionUser, input: StaffInput, branchId: number): Promise<StaffMember> {
   if (!input.name.trim()) throw new Error("Enter a name.");
   if (!input.email.includes("@")) throw new Error("Enter a valid email.");
   if (!input.password || input.password.length < 8) throw new Error("Password must be at least 8 characters.");
-  if (actor.role !== "admin" && input.role === "admin") {
-    throw new Error("Only admins can create admin accounts.");
-  }
+  assertAssignableRole(actor, input.role);
+  assertSameBranch(actor, branchId);
   const dept = await sql<{ id: number }>("select id from departments where id = $1 and branch_id = $2", [
     input.departmentId,
-    actor.branchId,
+    branchId,
   ]);
   if (!dept[0]) throw new Error("Choose a department in this branch.");
   const startDate = normaliseDate(input.startDate);
@@ -181,7 +207,7 @@ export async function createStaff(actor: SessionUser, input: StaffInput): Promis
          start_date, entitlement_override, job_title, profile_note, must_change_password, active
        ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, true, true)`,
       [
-        actor.branchId,
+        branchId,
         input.departmentId,
         input.email.trim().toLowerCase(),
         passwordHash,
@@ -197,25 +223,37 @@ export async function createStaff(actor: SessionUser, input: StaffInput): Promis
   } catch {
     throw new Error("That email is already in use.");
   }
-  const staff = await listStaff(actor.branchId);
+  const staff = await listStaff(isSuperAdmin(actor.role) ? null : actor.branchId);
   const created = staff.find((s) => s.email === input.email.trim().toLowerCase());
   if (!created) throw new Error("Could not create the staff member.");
   return created;
 }
 
-export async function updateStaff(actor: SessionUser, id: number, input: StaffInput & { active: boolean }): Promise<StaffMember> {
+export async function updateStaff(
+  actor: SessionUser,
+  id: number,
+  input: StaffInput & { active: boolean },
+  branchId?: number,
+): Promise<StaffMember> {
   const existing = await sql<{ id: number; role: Role; branch_id: number }>(
     "select id, role, branch_id from users where id = $1",
     [id],
   );
-  if (!existing[0] || existing[0].branch_id !== actor.branchId) throw new Error("Staff member not found.");
-  if (actor.role !== "admin" && (existing[0].role === "admin" || input.role === "admin")) {
+  if (!existing[0]) throw new Error("Staff member not found.");
+  assertSameBranch(actor, existing[0].branch_id);
+  if (existing[0].role === "super_admin" && !isSuperAdmin(actor.role)) {
+    throw new HttpError("Only Head Office can change a super-admin account.", 403);
+  }
+  if (actor.role !== "admin" && actor.role !== "super_admin" && (existing[0].role === "admin" || input.role === "admin")) {
     throw new Error("Only admins can change admin accounts.");
   }
+  assertAssignableRole(actor, input.role);
   if (!input.name.trim()) throw new Error("Enter a name.");
+  const targetBranchId = isSuperAdmin(actor.role) ? (branchId ?? input.branchId ?? existing[0].branch_id) : existing[0].branch_id;
+  assertSameBranch(actor, targetBranchId);
   const dept = await sql<{ id: number }>("select id from departments where id = $1 and branch_id = $2", [
     input.departmentId,
-    actor.branchId,
+    targetBranchId,
   ]);
   if (!dept[0]) throw new Error("Choose a department in this branch.");
   if (input.password && input.password.length < 8) throw new Error("Password must be at least 8 characters.");
@@ -229,7 +267,7 @@ export async function updateStaff(actor: SessionUser, id: number, input: StaffIn
   await sql(
     `update users
      set name = $2, email = $3, role = $4, department_id = $5, annual_entitlement = $6, active = $7,
-         start_date = $8, entitlement_override = $9, job_title = $10, profile_note = $11
+         start_date = $8, entitlement_override = $9, job_title = $10, profile_note = $11, branch_id = $12
      where id = $1`,
     [
       id,
@@ -243,6 +281,7 @@ export async function updateStaff(actor: SessionUser, id: number, input: StaffIn
       override,
       input.jobTitle?.trim() || null,
       input.profileNote?.trim() || null,
+      targetBranchId,
     ],
   );
   if (input.password) {
@@ -255,7 +294,7 @@ export async function updateStaff(actor: SessionUser, id: number, input: StaffIn
   if (!input.active) {
     await sql("delete from sessions where user_id = $1", [id]);
   }
-  const staff = await listStaff(actor.branchId);
+  const staff = await listStaff(isSuperAdmin(actor.role) ? null : actor.branchId);
   const updated = staff.find((s) => s.id === id);
   if (!updated) throw new Error("Staff member not found.");
   return updated;

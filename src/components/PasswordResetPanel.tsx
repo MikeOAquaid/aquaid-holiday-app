@@ -57,7 +57,7 @@ export function PasswordResetPanel({ staff }: { staff: StaffMember[] }) {
             <div>
               <p className="font-medium">{person.name}</p>
               <p className="text-xs text-slate-500">
-                {person.email} · {person.departmentName}
+                {person.email} · {person.branchName} · {person.departmentName}
               </p>
             </div>
             <button

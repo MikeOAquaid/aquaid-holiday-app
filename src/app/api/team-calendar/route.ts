@@ -1,3 +1,4 @@
+import { departmentBranchId, resolveViewBranchId } from "@/lib/access";
 import { BANK_HOLIDAYS } from "@/lib/bank-holidays";
 import { teamHolidays } from "@/lib/holidays";
 import { error, isResponse, json, requireUser } from "@/lib/http";
@@ -14,17 +15,27 @@ export async function GET(request: Request) {
   if (!isManagerRole(user.role) && requestedDept && requestedDept !== user.departmentId) {
     return error("You can only view your own department calendar.", 403);
   }
+  const branchId = await resolveViewBranchId(user, request);
+  if (requestedDept) {
+    const deptBranchId = await departmentBranchId(requestedDept);
+    if (deptBranchId == null) return error("Department not found.", 404);
+    if (branchId != null && deptBranchId !== branchId) {
+      return error("You cannot access another branch.", 403);
+    }
+  }
   const departmentId = isManagerRole(user.role) ? requestedDept : user.departmentId;
   const [departments, holidays, sickness] = await Promise.all([
-    listDepartments(user.branchId),
-    teamHolidays(user.branchId, year, departmentId),
-    listSicknessVisibleTo(user, year),
+    listDepartments(branchId),
+    teamHolidays(branchId, year, departmentId),
+    listSicknessVisibleTo(user, year, branchId),
   ]);
   const filteredSickness = departmentId
     ? sickness.filter((record) => {
         const dept = departments.find((d) => d.id === departmentId);
         if (!isManagerRole(user.role)) return record.userId === user.id;
-        return dept ? record.departmentName === dept.name : true;
+        return dept
+          ? record.departmentName === dept.name && (!dept.branchName || record.branchName === dept.branchName)
+          : true;
       })
     : sickness.filter((record) => isManagerRole(user.role) || record.userId === user.id);
   return json({

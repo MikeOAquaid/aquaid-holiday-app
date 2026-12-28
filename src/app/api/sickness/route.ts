@@ -1,4 +1,5 @@
-import { error, isResponse, json, requireManager, requireUser } from "@/lib/http";
+import { resolveViewBranchId } from "@/lib/access";
+import { error, fromError, isResponse, json, requireManager, requireUser } from "@/lib/http";
 import { createSickness, listSicknessVisibleTo } from "@/lib/sickness";
 import type { DayPortion, SicknessCategory } from "@/lib/types";
 
@@ -7,7 +8,8 @@ export async function GET(request: Request) {
   if (isResponse(user)) return user;
   const yearParam = new URL(request.url).searchParams.get("year");
   const year = yearParam ? (Number(yearParam) === 2027 ? 2027 : 2026) : undefined;
-  return json({ records: await listSicknessVisibleTo(user, year) });
+  const branchId = await resolveViewBranchId(user, request);
+  return json({ records: await listSicknessVisibleTo(user, year, branchId) });
 }
 
 export async function POST(request: Request) {
@@ -40,6 +42,6 @@ export async function POST(request: Request) {
     });
     return json({ record }, 201);
   } catch (err) {
-    return error(err instanceof Error ? err.message : "Could not save the sickness record.");
+    return fromError(err, "Could not save the sickness record.");
   }
 }
