@@ -428,8 +428,8 @@ export async function seedIfEmpty(query: Query): Promise<void> {
     const reviewed = holiday.status !== "pending";
     await query(
       `insert into holiday_requests
-        (user_id, start_date, end_date, portion, absence_type, note, status, working_days, reviewed_by, review_note, reviewed_at)
-       values ($1, $2, $3, $4, 'holiday', $5, $6, $7, $8, $9, $10)`,
+        (user_id, start_date, end_date, portion, absence_type, leave_type_id, note, status, working_days, reviewed_by, review_note, reviewed_at)
+       values ($1, $2, $3, $4, 'holiday', (select id from leave_types where name = 'Annual leave' limit 1), $5, $6, $7, $8, $9, $10)`,
       [
         userIds.get(holiday.email),
         holiday.start,

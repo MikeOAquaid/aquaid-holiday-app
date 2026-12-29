@@ -20,7 +20,8 @@ export function portionLabel(portion: string): string {
   return "Full day";
 }
 
-export function absenceTypeLabel(absenceType: string): string {
+export function absenceTypeLabel(absenceType: string, leaveTypeName?: string | null): string {
+  if (leaveTypeName) return leaveTypeName;
   return absenceType === "appointment" ? "Appointment / Personal Day" : "Holiday";
 }
 

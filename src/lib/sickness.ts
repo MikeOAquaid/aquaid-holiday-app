@@ -1,10 +1,12 @@
-import { assertSameBranch, sicknessOwnerBranchId, userBranchId } from "./access";
+import { sicknessOwnerBranchId, userBranchId } from "./access";
+import { assertManagerBranchAccess } from "./holidays";
 import { sql } from "./db";
 import { HttpError } from "./errors";
 import { holidayYearOf, isSupportedHolidayYear, type DayPortion } from "./calendar";
 import { fitNoteRequired } from "./policy";
+import { resolveSicknessType } from "./sickness-types";
 import type { SessionUser, SicknessCategory, SicknessRecord } from "./types";
-import { SICKNESS_CATEGORIES, isManagerRole } from "./types";
+import { isManagerRole } from "./types";
 
 type SicknessRow = {
   id: number;
@@ -18,6 +20,7 @@ type SicknessRow = {
   ongoing: boolean;
   portion: DayPortion;
   category: SicknessCategory;
+  sickness_type_id: number;
   notes: string | null;
   fit_note: boolean;
   self_certification: boolean;
@@ -30,12 +33,14 @@ const SELECT = `
   select s.id, s.user_id, u.name as user_name, d.name as department_name,
          u.branch_id, b.name as branch_name,
          s.start_date::text as start_date, s.end_date::text as end_date, s.ongoing,
-         s.portion, s.category, s.notes, s.fit_note, s.self_certification, s.return_to_work,
+         s.portion, coalesce(st.name, s.category) as category, s.sickness_type_id,
+         s.notes, s.fit_note, s.self_certification, s.return_to_work,
          s.created_at::text as created_at, s.updated_at::text as updated_at
   from sickness_records s
   join users u on u.id = s.user_id
   join departments d on d.id = u.department_id
   join branches b on b.id = u.branch_id
+  left join sickness_types st on st.id = s.sickness_type_id
 `;
 
 function mapRow(row: SicknessRow): SicknessRecord {
@@ -51,6 +56,7 @@ function mapRow(row: SicknessRow): SicknessRecord {
     ongoing: row.ongoing,
     portion: row.portion,
     category: row.category,
+    sicknessTypeId: row.sickness_type_id,
     notes: row.notes,
     fitNote: row.fit_note,
     selfCertification: row.self_certification,
@@ -100,7 +106,6 @@ function validateSicknessInput(input: {
   endDate?: string | null;
   ongoing: boolean;
   portion: DayPortion;
-  category: string;
 }) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.startDate)) throw new Error("Enter a valid start date.");
   if (!isSupportedHolidayYear(holidayYearOf(input.startDate))) {
@@ -115,9 +120,6 @@ function validateSicknessInput(input: {
   if (input.portion !== "full" && !input.ongoing && input.endDate !== input.startDate) {
     throw new Error("Half-day sickness must use a single date.");
   }
-  if (!SICKNESS_CATEGORIES.includes(input.category as SicknessCategory)) {
-    throw new Error("Choose a sickness category.");
-  }
 }
 
 export async function createSickness(
@@ -128,7 +130,8 @@ export async function createSickness(
     endDate?: string | null;
     ongoing: boolean;
     portion: DayPortion;
-    category: SicknessCategory;
+    category?: SicknessCategory;
+    sicknessTypeId?: number;
     notes?: string;
     fitNote: boolean;
     selfCertification: boolean;
@@ -136,16 +139,20 @@ export async function createSickness(
   },
 ): Promise<SicknessRecord> {
   validateSicknessInput(input);
+  const type = await resolveSicknessType({
+    sicknessTypeId: input.sicknessTypeId,
+    category: input.category,
+  });
   const staff = await sql<{ id: number; branch_id: number }>(
     "select id, branch_id from users where id = $1 and active = true",
     [input.userId],
   );
   if (!staff[0]) throw new Error("Staff member not found.");
-  assertSameBranch(manager, staff[0].branch_id);
+  assertManagerBranchAccess(manager, staff[0].branch_id);
   const inserted = await sql<{ id: number }>(
     `insert into sickness_records
-      (user_id, start_date, end_date, ongoing, portion, category, notes, fit_note, self_certification, return_to_work, created_by)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+      (user_id, start_date, end_date, ongoing, portion, category, sickness_type_id, notes, fit_note, self_certification, return_to_work, created_by)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
      returning id`,
     [
       input.userId,
@@ -153,7 +160,8 @@ export async function createSickness(
       input.ongoing ? null : input.endDate,
       input.ongoing,
       input.portion,
-      input.category,
+      type.name,
+      type.id,
       input.notes?.trim() || null,
       input.fitNote,
       input.selfCertification,
@@ -174,7 +182,8 @@ export async function updateSickness(
     endDate?: string | null;
     ongoing: boolean;
     portion: DayPortion;
-    category: SicknessCategory;
+    category?: SicknessCategory;
+    sicknessTypeId?: number;
     notes?: string;
     fitNote: boolean;
     selfCertification: boolean;
@@ -186,11 +195,16 @@ export async function updateSickness(
   if (!existing) throw new Error("Sickness record not found.");
   const ownerBranchId = await sicknessOwnerBranchId(id);
   if (ownerBranchId == null) throw new Error("Sickness record not found.");
-  assertSameBranch(manager, ownerBranchId);
+  assertManagerBranchAccess(manager, ownerBranchId);
+  const type = await resolveSicknessType({
+    sicknessTypeId: input.sicknessTypeId ?? existing.sicknessTypeId,
+    category: input.category,
+    allowInactiveId: existing.sicknessTypeId,
+  });
   await sql(
     `update sickness_records
-     set start_date = $2, end_date = $3, ongoing = $4, portion = $5, category = $6,
-         notes = $7, fit_note = $8, self_certification = $9, return_to_work = $10, updated_at = now()
+     set start_date = $2, end_date = $3, ongoing = $4, portion = $5, category = $6, sickness_type_id = $7,
+         notes = $8, fit_note = $9, self_certification = $10, return_to_work = $11, updated_at = now()
      where id = $1`,
     [
       id,
@@ -198,7 +212,8 @@ export async function updateSickness(
       input.ongoing ? null : input.endDate,
       input.ongoing,
       input.portion,
-      input.category,
+      type.name,
+      type.id,
       input.notes?.trim() || null,
       input.fitNote,
       input.selfCertification,
@@ -215,20 +230,20 @@ export async function deleteSickness(manager: SessionUser, id: number): Promise<
   if (!existing) throw new Error("Sickness record not found.");
   const ownerBranchId = await sicknessOwnerBranchId(id);
   if (ownerBranchId == null) throw new Error("Sickness record not found.");
-  assertSameBranch(manager, ownerBranchId);
+  assertManagerBranchAccess(manager, ownerBranchId);
   await sql("delete from sickness_records where id = $1", [id]);
 }
 
 export async function assertSicknessAccess(actor: SessionUser, recordId: number): Promise<void> {
   const ownerBranchId = await sicknessOwnerBranchId(recordId);
   if (ownerBranchId == null) throw new HttpError("Sickness record not found.", 404);
-  assertSameBranch(actor, ownerBranchId);
+  assertManagerBranchAccess(actor, ownerBranchId);
 }
 
 export async function assertStaffAccess(actor: SessionUser, staffId: number): Promise<number> {
   const branchId = await userBranchId(staffId);
   if (branchId == null) throw new HttpError("Staff member not found.", 404);
-  assertSameBranch(actor, branchId);
+  assertManagerBranchAccess(actor, branchId);
   return branchId;
 }
 

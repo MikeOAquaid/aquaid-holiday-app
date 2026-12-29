@@ -38,13 +38,15 @@ export function holidayRequestEmail(request: HolidayRequest, staff: SessionUser)
   const reviewUrl = `${appUrl()}/approvals`;
   const notes = request.note?.trim() || "";
   const branchName = request.branchName || staff.branchName;
-  const subject = `Holiday request: ${staff.name} (${request.startDate} – ${request.endDate})`;
+  const leaveType = request.leaveTypeName || "Annual leave";
+  const subject = `${leaveType} request: ${staff.name} (${request.startDate} – ${request.endDate})`;
   const text = [
-    `A new holiday request needs review.`,
+    `A new leave request needs review.`,
     ``,
     `Branch: ${branchName}`,
     `Staff: ${staff.name}`,
     `Department: ${staff.departmentName}`,
+    `Leave type: ${leaveType}`,
     `Dates: ${range}`,
     `Working days: ${request.workingDays}`,
     notes ? `Notes: ${notes}` : null,
@@ -56,11 +58,12 @@ export function holidayRequestEmail(request: HolidayRequest, staff: SessionUser)
 
   const html = `
     <div style="font-family:Arial,sans-serif;color:#163044;line-height:1.5;max-width:560px">
-      <p style="margin:0 0 12px">A new holiday request needs review.</p>
+      <p style="margin:0 0 12px">A new leave request needs review.</p>
       <table style="border-collapse:collapse;width:100%">
         <tr><td style="padding:4px 0;color:#64748b">Branch</td><td style="padding:4px 0">${escapeHtml(branchName)}</td></tr>
         <tr><td style="padding:4px 0;color:#64748b">Staff</td><td style="padding:4px 0">${escapeHtml(staff.name)}</td></tr>
         <tr><td style="padding:4px 0;color:#64748b">Department</td><td style="padding:4px 0">${escapeHtml(staff.departmentName)}</td></tr>
+        <tr><td style="padding:4px 0;color:#64748b">Leave type</td><td style="padding:4px 0">${escapeHtml(leaveType)}</td></tr>
         <tr><td style="padding:4px 0;color:#64748b">Dates</td><td style="padding:4px 0">${escapeHtml(range)}</td></tr>
         <tr><td style="padding:4px 0;color:#64748b">Working days</td><td style="padding:4px 0">${escapeHtml(String(request.workingDays))}</td></tr>
         ${notes ? `<tr><td style="padding:4px 0;color:#64748b">Notes</td><td style="padding:4px 0">${escapeHtml(notes)}</td></tr>` : ""}

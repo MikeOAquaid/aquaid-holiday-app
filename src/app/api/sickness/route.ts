@@ -23,6 +23,7 @@ export async function POST(request: Request) {
     ongoing?: boolean;
     portion?: DayPortion;
     category?: SicknessCategory;
+    sicknessTypeId?: number;
     notes?: string;
     fitNote?: boolean;
     selfCertification?: boolean;
@@ -35,7 +36,8 @@ export async function POST(request: Request) {
       endDate: body?.endDate,
       ongoing: Boolean(body?.ongoing),
       portion: body?.portion ?? "full",
-      category: (body?.category ?? "Other") as SicknessCategory,
+      category: body?.category,
+      sicknessTypeId: body?.sicknessTypeId,
       notes: body?.notes,
       fitNote: Boolean(body?.fitNote),
       selfCertification: Boolean(body?.selfCertification),

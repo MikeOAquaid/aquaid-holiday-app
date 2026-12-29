@@ -29,6 +29,14 @@ Other seeded Birmingham and Liverpool staff use `AquAidStaff1`. The holiday year
 - Cross-branch reads and writes from a branch user return no other-branch records, and writes return HTTP 403.
 - Head Office (`super_admin`) can switch between All branches and any individual branch.
 - Sickness stays manager-only. Staff cannot log sickness and cannot see colleagues' sickness, even in their own branch.
+- Managers can add approved leave and sickness for employees in their own branch, and can edit or delete those entries. Head Office can do the same for the selected branch.
+
+## Leave and sickness types
+
+- Leave types are global. Annual leave is the default and is the type that reduces holiday allowance. Other seeded types such as maternity, unpaid leave, and jury service are tracked separately.
+- Staff pick a leave type when requesting leave. Managers pick one when entering leave for an employee.
+- Sickness types are global. Managers can add types and deactivate unused ones. Duplicate names are blocked.
+- Managers and Head Office can add leave types and choose whether a new type counts against allowance.
 
 ## Holiday request emails
 

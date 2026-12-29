@@ -2,7 +2,28 @@ export type Role = "staff" | "manager" | "admin" | "super_admin";
 export type HolidayStatus = "pending" | "approved" | "declined" | "cancelled";
 export type DayPortion = "full" | "am" | "pm";
 export type AbsenceType = "holiday" | "appointment";
-export type SicknessCategory = "Cold/Flu" | "Injury" | "Medical" | "Stomach/Bug" | "Other";
+export type SicknessCategory = string;
+
+export type SicknessType = {
+  id: number;
+  name: string;
+  active: boolean;
+};
+
+export type LeaveType = {
+  id: number;
+  name: string;
+  countsAgainstAllowance: boolean;
+  active: boolean;
+  isDefault: boolean;
+};
+
+export type LeaveTypeBreakdown = {
+  leaveTypeId: number;
+  name: string;
+  days: number;
+  countsAgainstAllowance: boolean;
+};
 
 export type Branch = {
   id: number;
@@ -39,6 +60,8 @@ export type Allowance = {
   approved: number;
   pending: number;
   remaining: number;
+  otherLeaveDays: number;
+  leaveByType: LeaveTypeBreakdown[];
   startDate: string | null;
   serviceTier: string;
   calculatedDays: number;
@@ -65,6 +88,9 @@ export type HolidayRequest = {
   endDate: string;
   portion: DayPortion;
   absenceType: AbsenceType;
+  leaveTypeId: number;
+  leaveTypeName: string;
+  countsAgainstAllowance: boolean;
   note: string | null;
   status: HolidayStatus;
   workingDays: number;
@@ -112,6 +138,7 @@ export type SicknessRecord = {
   ongoing: boolean;
   portion: DayPortion;
   category: SicknessCategory;
+  sicknessTypeId: number;
   notes: string | null;
   fitNote: boolean;
   selfCertification: boolean;
@@ -150,13 +177,32 @@ export type StaffMember = {
   active: boolean;
 };
 
-export const SICKNESS_CATEGORIES: SicknessCategory[] = [
-  "Cold/Flu",
-  "Injury",
-  "Medical",
-  "Stomach/Bug",
+export const DEFAULT_LEAVE_TYPES = [
+  "Annual leave",
+  "Maternity leave",
+  "Paternity leave",
+  "Shared parental leave",
+  "Adoption leave",
+  "Bereavement leave",
+  "Compassionate leave",
+  "Unpaid leave",
+  "Jury service",
+  "Medical / dental appointment",
   "Other",
-];
+] as const;
+
+export const DEFAULT_SICKNESS_TYPES = [
+  "Cold / Flu",
+  "Stomach upset / Sickness bug",
+  "Headache / Migraine",
+  "Back pain / Musculoskeletal",
+  "Injury",
+  "Mental health / Stress",
+  "Medical appointment",
+  "Hospital / Operation",
+  "COVID-19",
+  "Other",
+] as const;
 
 export function isSuperAdmin(role: Role): boolean {
   return role === "super_admin";
