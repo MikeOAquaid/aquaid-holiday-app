@@ -1,6 +1,7 @@
 import { assertSameBranch, holidayOwnerBranchId } from "./access";
 import { sql } from "./db";
 import { HttpError } from "./errors";
+import { absenceTypeForLeave, resolveLeaveType } from "./leave-types";
 import {
   countWorkingDays,
   datesCoveredByLeave,
@@ -27,9 +28,11 @@ import type {
   ClashReport,
   HolidayRequest,
   HolidayStatus,
+  LeaveTypeBreakdown,
   PolicyWarnings,
   SessionUser,
 } from "./types";
+import { isManagerRole, isSuperAdmin } from "./types";
 
 type HolidayRow = {
   id: number;
@@ -44,6 +47,9 @@ type HolidayRow = {
   end_date: string;
   portion: DayPortion;
   absence_type: AbsenceType;
+  leave_type_id: number;
+  leave_type_name: string;
+  counts_against_allowance: boolean;
   note: string | null;
   status: HolidayStatus;
   working_days: string | number;
@@ -56,12 +62,14 @@ const HOLIDAY_SELECT = `
   select h.id, h.user_id, u.name as user_name, u.email as user_email,
          u.department_id, d.name as department_name, u.branch_id, b.name as branch_name,
          h.start_date::text as start_date, h.end_date::text as end_date,
-         h.portion, h.absence_type, h.note, h.status, h.working_days, h.review_note,
+         h.portion, h.absence_type, h.leave_type_id, lt.name as leave_type_name,
+         lt.counts_against_allowance, h.note, h.status, h.working_days, h.review_note,
          h.reviewed_at::text as reviewed_at, h.created_at::text as created_at
   from holiday_requests h
   join users u on u.id = h.user_id
   join departments d on d.id = u.department_id
   join branches b on b.id = u.branch_id
+  join leave_types lt on lt.id = h.leave_type_id
 `;
 
 export function mapHoliday(row: HolidayRow): HolidayRequest {
@@ -78,6 +86,9 @@ export function mapHoliday(row: HolidayRow): HolidayRequest {
     endDate: row.end_date,
     portion: row.portion,
     absenceType: row.absence_type === "appointment" ? "appointment" : "holiday",
+    leaveTypeId: row.leave_type_id,
+    leaveTypeName: row.leave_type_name,
+    countsAgainstAllowance: Boolean(row.counts_against_allowance),
     note: row.note,
     status: row.status,
     workingDays: Number(row.working_days),
@@ -109,24 +120,50 @@ export async function getHoliday(id: number): Promise<HolidayRequest | null> {
 
 export async function allowanceFor(user: SessionUser, year: number): Promise<Allowance> {
   const tier = entitlementFromStartDate(user.startDate, year, user.entitlementOverride);
-  const rows = await sql<{ status: HolidayStatus; working_days: string | number }>(
-    `select status, working_days from holiday_requests
-     where user_id = $1 and extract(year from start_date) = $2
-       and status in ('approved', 'pending')`,
+  const rows = await sql<{
+    status: HolidayStatus;
+    working_days: string | number;
+    leave_type_id: number;
+    leave_type_name: string;
+    counts_against_allowance: boolean;
+  }>(
+    `select h.status, h.working_days, h.leave_type_id, lt.name as leave_type_name, lt.counts_against_allowance
+     from holiday_requests h
+     join leave_types lt on lt.id = h.leave_type_id
+     where h.user_id = $1 and extract(year from h.start_date) = $2
+       and h.status in ('approved', 'pending')`,
     [user.id, year],
   );
-  const approved = rows
+  const counting = rows.filter((r) => r.counts_against_allowance);
+  const approved = counting
     .filter((r) => r.status === "approved")
     .reduce((sum, r) => sum + Number(r.working_days), 0);
-  const pending = rows
+  const pending = counting
     .filter((r) => r.status === "pending")
     .reduce((sum, r) => sum + Number(r.working_days), 0);
+  const byType = new Map<number, LeaveTypeBreakdown>();
+  for (const row of rows) {
+    const current = byType.get(row.leave_type_id) ?? {
+      leaveTypeId: row.leave_type_id,
+      name: row.leave_type_name,
+      days: 0,
+      countsAgainstAllowance: Boolean(row.counts_against_allowance),
+    };
+    current.days = Number((current.days + Number(row.working_days)).toFixed(1));
+    byType.set(row.leave_type_id, current);
+  }
+  const leaveByType = [...byType.values()].sort((a, b) => a.name.localeCompare(b.name));
+  const otherLeaveDays = leaveByType
+    .filter((item) => !item.countsAgainstAllowance)
+    .reduce((sum, item) => sum + item.days, 0);
   return {
     year,
     entitlement: tier.allowance,
     approved,
     pending,
     remaining: Number((tier.allowance - approved - pending).toFixed(1)),
+    otherLeaveDays: Number(otherLeaveDays.toFixed(1)),
+    leaveByType,
     startDate: user.startDate,
     serviceTier: tier.tierLabel,
     calculatedDays: tier.calculatedDays,
@@ -146,10 +183,12 @@ export async function julyDaysForUser(
     end_date: string;
     portion: DayPortion;
   }>(
-    `select id, start_date::text as start_date, end_date::text as end_date, portion
-     from holiday_requests
-     where user_id = $1 and status in ('pending', 'approved')
-       and extract(year from start_date) = $2`,
+    `select h.id, h.start_date::text as start_date, h.end_date::text as end_date, h.portion
+     from holiday_requests h
+     join leave_types lt on lt.id = h.leave_type_id
+     where h.user_id = $1 and h.status in ('pending', 'approved')
+       and lt.counts_against_allowance = true
+       and extract(year from h.start_date) = $2`,
     [userId, year],
   );
   let total = 0;
@@ -182,25 +221,77 @@ export async function policyWarningsFor(
 
 export async function previewPolicyWarnings(
   user: SessionUser,
-  input: { startDate: string; endDate: string; portion: DayPortion; absenceType: AbsenceType },
+  input: { startDate: string; endDate: string; portion: DayPortion; absenceType: AbsenceType; leaveTypeId?: number },
 ): Promise<PolicyWarnings> {
   const year = holidayYearOf(input.startDate);
-  const julyDays = await julyDaysForUser(user.id, year, input);
+  const leaveType = await resolveLeaveType({ leaveTypeId: input.leaveTypeId });
+  const absenceType = absenceTypeForLeave(leaveType);
+  const julyDays = leaveType.countsAgainstAllowance ? await julyDaysForUser(user.id, year, input) : 0;
   return {
-    notice: noticeWarning(input.startDate, todayIso(), input.absenceType),
-    july: julyCapWarning(julyDays),
+    notice: noticeWarning(input.startDate, todayIso(), absenceType),
+    july: leaveType.countsAgainstAllowance ? julyCapWarning(julyDays) : null,
     julyDays,
   };
 }
 
-export async function createHolidayRequest(
-  user: SessionUser,
-  input: { startDate: string; endDate: string; portion: DayPortion; absenceType?: AbsenceType; note?: string },
-): Promise<HolidayRequest & { warnings: PolicyWarnings }> {
-  const startDate = input.startDate;
-  const endDate = input.endDate;
-  const portion = input.portion;
-  const absenceType = input.absenceType === "appointment" ? "appointment" : "holiday";
+type LeaveSubject = {
+  id: number;
+  startDate: string | null;
+  entitlementOverride: number | null;
+  branchId: number;
+  name: string;
+};
+
+async function loadLeaveSubject(userId: number): Promise<LeaveSubject> {
+  const rows = await sql<{
+    id: number;
+    start_date: string | null;
+    entitlement_override: string | number | null;
+    branch_id: number;
+    name: string;
+    active: boolean;
+  }>(
+    `select id, start_date::text as start_date, entitlement_override, branch_id, name, active
+     from users where id = $1`,
+    [userId],
+  );
+  if (!rows[0] || !rows[0].active) throw new Error("Staff member not found.");
+  return {
+    id: rows[0].id,
+    startDate: rows[0].start_date,
+    entitlementOverride: rows[0].entitlement_override == null ? null : Number(rows[0].entitlement_override),
+    branchId: rows[0].branch_id,
+    name: rows[0].name,
+  };
+}
+
+function subjectAsSession(subject: LeaveSubject, actor: SessionUser): SessionUser {
+  return {
+    ...actor,
+    id: subject.id,
+    startDate: subject.startDate,
+    entitlementOverride: subject.entitlementOverride,
+    branchId: subject.branchId,
+    name: subject.name,
+  };
+}
+
+export function assertManagerBranchAccess(actor: SessionUser, targetBranchId: number): void {
+  if (isSuperAdmin(actor.role)) {
+    if (actor.viewBranchId != null && actor.viewBranchId !== targetBranchId) {
+      throw new HttpError("You cannot access another branch.", 403);
+    }
+    return;
+  }
+  assertSameBranch(actor, targetBranchId);
+}
+
+async function validateLeaveInput(input: {
+  startDate: string;
+  endDate: string;
+  portion: DayPortion;
+}): Promise<{ workingDays: number; year: number }> {
+  const { startDate, endDate, portion } = input;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate) || !/^\d{4}-\d{2}-\d{2}$/.test(endDate)) {
     throw new Error("Enter valid start and end dates.");
   }
@@ -216,32 +307,172 @@ export async function createHolidayRequest(
   if (workingDays <= 0) {
     throw new Error("That range has no working days once weekends and bank holidays are removed.");
   }
+  return { workingDays, year };
+}
 
+async function assertNoOverlap(userId: number, startDate: string, endDate: string, excludeId?: number): Promise<void> {
   const overlaps = await sql<{ id: number }>(
     `select id from holiday_requests
      where user_id = $1 and status in ('pending', 'approved')
        and start_date <= $3 and end_date >= $2
+       and ($4::int is null or id <> $4)
      limit 1`,
-    [user.id, startDate, endDate],
+    [userId, startDate, endDate, excludeId ?? null],
   );
-  if (overlaps[0]) throw new Error("You already have a pending or approved holiday on those dates.");
+  if (overlaps[0]) throw new Error("That employee already has pending or approved leave on those dates.");
+}
 
-  const allowance = await allowanceFor(user, year);
-  if (workingDays > allowance.remaining) {
-    throw new Error(
-      `This request needs ${workingDays} day(s) but only ${allowance.remaining} remain for ${year}.`,
-    );
+async function assertAllowanceAvailable(
+  subject: LeaveSubject,
+  actor: SessionUser,
+  year: number,
+  workingDays: number,
+  countsAgainstAllowance: boolean,
+  excludeId?: number,
+): Promise<void> {
+  if (!countsAgainstAllowance) return;
+  const allowance = await allowanceFor(subjectAsSession(subject, actor), year);
+  let remaining = allowance.remaining;
+  if (excludeId) {
+    const existing = await getHoliday(excludeId);
+    if (existing && existing.countsAgainstAllowance && (existing.status === "approved" || existing.status === "pending")) {
+      remaining = Number((remaining + existing.workingDays).toFixed(1));
+    }
   }
+  if (workingDays > remaining) {
+    throw new Error(`This request needs ${workingDays} day(s) but only ${remaining} remain for ${year}.`);
+  }
+}
+
+export async function createHolidayRequest(
+  user: SessionUser,
+  input: {
+    startDate: string;
+    endDate: string;
+    portion: DayPortion;
+    absenceType?: AbsenceType;
+    leaveTypeId?: number;
+    note?: string;
+  },
+): Promise<HolidayRequest & { warnings: PolicyWarnings }> {
+  const startDate = input.startDate;
+  const endDate = input.endDate;
+  const portion = input.portion;
+  const { workingDays, year } = await validateLeaveInput({ startDate, endDate, portion });
+  const leaveType = await resolveLeaveType({ leaveTypeId: input.leaveTypeId });
+  const absenceType = absenceTypeForLeave(leaveType);
+  await assertNoOverlap(user.id, startDate, endDate);
+  const subject = await loadLeaveSubject(user.id);
+  await assertAllowanceAvailable(subject, user, year, workingDays, leaveType.countsAgainstAllowance);
 
   const inserted = await sql<{ id: number }>(
-    `insert into holiday_requests (user_id, start_date, end_date, portion, absence_type, note, status, working_days)
-     values ($1, $2, $3, $4, $5, $6, 'pending', $7)
+    `insert into holiday_requests
+      (user_id, start_date, end_date, portion, absence_type, leave_type_id, note, status, working_days)
+     values ($1, $2, $3, $4, $5, $6, $7, 'pending', $8)
      returning id`,
-    [user.id, startDate, endDate, portion, absenceType, input.note?.trim() || null, workingDays],
+    [user.id, startDate, endDate, portion, absenceType, leaveType.id, input.note?.trim() || null, workingDays],
   );
   const created = await getHoliday(inserted[0].id);
   if (!created) throw new Error("Could not save the holiday request.");
   return { ...created, warnings: await policyWarningsFor(created) };
+}
+
+export async function createManagerLeave(
+  manager: SessionUser,
+  input: {
+    userId: number;
+    startDate: string;
+    endDate: string;
+    portion: DayPortion;
+    leaveTypeId?: number;
+    note?: string;
+  },
+): Promise<HolidayRequest & { warnings: PolicyWarnings }> {
+  if (!isManagerRole(manager.role)) throw new HttpError("Managers only.", 403);
+  const subject = await loadLeaveSubject(input.userId);
+  assertManagerBranchAccess(manager, subject.branchId);
+  const { workingDays, year } = await validateLeaveInput(input);
+  const leaveType = await resolveLeaveType({ leaveTypeId: input.leaveTypeId });
+  await assertNoOverlap(subject.id, input.startDate, input.endDate);
+  await assertAllowanceAvailable(subject, manager, year, workingDays, leaveType.countsAgainstAllowance);
+  const inserted = await sql<{ id: number }>(
+    `insert into holiday_requests
+      (user_id, start_date, end_date, portion, absence_type, leave_type_id, note, status, working_days,
+       reviewed_by, review_note, reviewed_at)
+     values ($1, $2, $3, $4, $5, $6, $7, 'approved', $8, $9, $10, now())
+     returning id`,
+    [
+      subject.id,
+      input.startDate,
+      input.endDate,
+      input.portion,
+      absenceTypeForLeave(leaveType),
+      leaveType.id,
+      input.note?.trim() || null,
+      workingDays,
+      manager.id,
+      "Entered by manager",
+    ],
+  );
+  const created = await getHoliday(inserted[0].id);
+  if (!created) throw new Error("Could not save the leave entry.");
+  return { ...created, warnings: await policyWarningsFor(created) };
+}
+
+export async function updateManagerLeave(
+  manager: SessionUser,
+  id: number,
+  input: {
+    startDate: string;
+    endDate: string;
+    portion: DayPortion;
+    leaveTypeId?: number;
+    note?: string;
+  },
+): Promise<HolidayRequest> {
+  if (!isManagerRole(manager.role)) throw new HttpError("Managers only.", 403);
+  const existing = await getHoliday(id);
+  if (!existing) throw new Error("Leave entry not found.");
+  const ownerBranchId = await holidayOwnerBranchId(id);
+  if (ownerBranchId == null) throw new Error("Leave entry not found.");
+  assertManagerBranchAccess(manager, ownerBranchId);
+  const { workingDays, year } = await validateLeaveInput(input);
+  const leaveType = await resolveLeaveType({
+    leaveTypeId: input.leaveTypeId ?? existing.leaveTypeId,
+    allowInactiveId: existing.leaveTypeId,
+  });
+  await assertNoOverlap(existing.userId, input.startDate, input.endDate, id);
+  const subject = await loadLeaveSubject(existing.userId);
+  await assertAllowanceAvailable(subject, manager, year, workingDays, leaveType.countsAgainstAllowance, id);
+  await sql(
+    `update holiday_requests
+     set start_date = $2, end_date = $3, portion = $4, absence_type = $5, leave_type_id = $6,
+         note = $7, working_days = $8, status = case when status = 'cancelled' then 'approved' else status end
+     where id = $1`,
+    [
+      id,
+      input.startDate,
+      input.endDate,
+      input.portion,
+      absenceTypeForLeave(leaveType),
+      leaveType.id,
+      input.note?.trim() || null,
+      workingDays,
+    ],
+  );
+  const updated = await getHoliday(id);
+  if (!updated) throw new Error("Could not update the leave entry.");
+  return updated;
+}
+
+export async function deleteManagerLeave(manager: SessionUser, id: number): Promise<void> {
+  if (!isManagerRole(manager.role)) throw new HttpError("Managers only.", 403);
+  const existing = await getHoliday(id);
+  if (!existing) throw new Error("Leave entry not found.");
+  const ownerBranchId = await holidayOwnerBranchId(id);
+  if (ownerBranchId == null) throw new Error("Leave entry not found.");
+  assertManagerBranchAccess(manager, ownerBranchId);
+  await sql("delete from holiday_requests where id = $1", [id]);
 }
 
 export async function cancelHolidayRequest(user: SessionUser, id: number): Promise<void> {

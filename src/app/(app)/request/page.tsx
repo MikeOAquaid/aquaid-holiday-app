@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { SicknessCallout } from "@/components/SicknessCallout";
 import { api } from "@/lib/client";
 import { countWorkingDays, type DayPortion } from "@/lib/calendar";
-import type { AbsenceType, PolicyWarnings, SessionUser } from "@/lib/types";
+import type { AbsenceType, LeaveType, PolicyWarnings, SessionUser } from "@/lib/types";
 
 export default function RequestPage() {
   const router = useRouter();
@@ -13,6 +13,8 @@ export default function RequestPage() {
   const [endDate, setEndDate] = useState("2027-03-15");
   const [portion, setPortion] = useState<DayPortion>("full");
   const [absenceType, setAbsenceType] = useState<AbsenceType>("holiday");
+  const [leaveTypes, setLeaveTypes] = useState<LeaveType[]>([]);
+  const [leaveTypeId, setLeaveTypeId] = useState(0);
   const [note, setNote] = useState("");
   const [warnings, setWarnings] = useState<PolicyWarnings | null>(null);
   const [error, setError] = useState("");
@@ -27,6 +29,13 @@ export default function RequestPage() {
         setManagerName(data.user.branchManagerName);
       })
       .catch(() => setRole(null));
+    api<{ types: LeaveType[] }>("/api/leave-types")
+      .then((data) => {
+        setLeaveTypes(data.types);
+        const preferred = data.types.find((type) => type.isDefault) ?? data.types[0];
+        if (preferred) setLeaveTypeId(preferred.id);
+      })
+      .catch(() => setLeaveTypes([]));
   }, []);
 
   const workingDays = useMemo(() => {
@@ -46,11 +55,12 @@ export default function RequestPage() {
       endDate,
       portion: startDate === endDate ? portion : "full",
       absenceType,
+      leaveTypeId: String(leaveTypeId || ""),
     });
     api<{ warnings: PolicyWarnings }>(`/api/holidays?${params}`)
       .then((data) => setWarnings(data.warnings))
       .catch(() => setWarnings(null));
-  }, [startDate, endDate, portion, absenceType]);
+  }, [startDate, endDate, portion, absenceType, leaveTypeId]);
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
@@ -64,6 +74,7 @@ export default function RequestPage() {
           endDate,
           portion: startDate === endDate ? portion : "full",
           absenceType,
+          leaveTypeId,
           note,
         }),
       });
@@ -86,28 +97,26 @@ export default function RequestPage() {
       </div>
       {role === "staff" ? <SicknessCallout managerName={managerName} /> : null}
       <form onSubmit={onSubmit} className="space-y-4 rounded-2xl bg-white p-4 ring-1 ring-slate-200">
-        <fieldset>
-          <legend className="text-sm font-medium">Absence type</legend>
-          <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
-            {(
-              [
-                ["holiday", "Type 1: Holiday"],
-                ["appointment", "Type 2: Appointment / Personal Day"],
-              ] as Array<[AbsenceType, string]>
-            ).map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                onClick={() => setAbsenceType(value)}
-                className={`tap rounded-xl px-3 text-sm font-semibold ring-1 ${
-                  absenceType === value ? "bg-[#0b3a4a] text-white ring-[#0b3a4a]" : "bg-white ring-slate-200"
-                }`}
-              >
-                {label}
-              </button>
+        <label className="block text-sm font-medium">
+          Leave type
+          <select
+            className="tap mt-1 w-full rounded-xl border border-slate-300 px-3"
+            value={leaveTypeId}
+            onChange={(e) => {
+              const nextId = Number(e.target.value);
+              setLeaveTypeId(nextId);
+              const selected = leaveTypes.find((type) => type.id === nextId);
+              setAbsenceType(selected?.name.toLowerCase().includes("appointment") ? "appointment" : "holiday");
+            }}
+          >
+            {leaveTypes.map((type) => (
+              <option key={type.id} value={type.id}>
+                {type.name}
+                {type.countsAgainstAllowance ? "" : " · does not use holiday allowance"}
+              </option>
             ))}
-          </div>
-        </fieldset>
+          </select>
+        </label>
         <label className="block text-sm font-medium">
           Start date
           <input

@@ -30,6 +30,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
       ongoing?: boolean;
       portion?: DayPortion;
       category?: SicknessCategory;
+      sicknessTypeId?: number;
       notes?: string;
       fitNote?: boolean;
       selfCertification?: boolean;
@@ -41,6 +42,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
       ongoing: body?.ongoing ?? existing.ongoing,
       portion: body?.portion ?? existing.portion,
       category: body?.category ?? existing.category,
+      sicknessTypeId: body?.sicknessTypeId ?? existing.sicknessTypeId,
       notes: body?.notes ?? existing.notes ?? undefined,
       fitNote: body?.fitNote ?? existing.fitNote,
       selfCertification: body?.selfCertification ?? existing.selfCertification,

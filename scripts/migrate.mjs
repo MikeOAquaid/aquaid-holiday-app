@@ -18,7 +18,7 @@ try {
     "create table if not exists schema_migrations (name text primary key, applied_at timestamptz not null default now())",
   );
   const done = new Set((await client.query("select name from schema_migrations")).rows.map((r) => r.name));
-  // Applies every migrations/*.sql file in name order, including 005_liverpool_and_2027_clean.sql.
+  // Applies every migrations/*.sql file in name order, including 006_manager_entries_and_sickness_types.sql.
   for (const file of files.filter((f) => !done.has(f))) {
     await client.query("begin");
     try {

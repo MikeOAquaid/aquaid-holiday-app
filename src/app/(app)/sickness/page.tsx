@@ -5,7 +5,14 @@ import { useRouter } from "next/navigation";
 import { YearSwitch } from "@/components/YearSwitch";
 import { api, portionLabel } from "@/lib/client";
 import { formatUkDate } from "@/lib/calendar";
-import { SICKNESS_CATEGORIES, isManagerRole, type DayPortion, type SicknessCategory, type SessionUser, type SicknessRecord, type StaffMember } from "@/lib/types";
+import {
+  isManagerRole,
+  type DayPortion,
+  type SessionUser,
+  type SicknessRecord,
+  type SicknessType,
+  type StaffMember,
+} from "@/lib/types";
 
 const emptyForm = {
   userId: 0,
@@ -13,7 +20,7 @@ const emptyForm = {
   endDate: "2027-01-04",
   ongoing: false,
   portion: "full" as DayPortion,
-  category: "Cold/Flu" as SicknessCategory,
+  sicknessTypeId: 0,
   notes: "",
   fitNote: false,
   selfCertification: false,
@@ -25,20 +32,27 @@ export default function SicknessPage() {
   const [year, setYear] = useState(2027);
   const [staff, setStaff] = useState<StaffMember[]>([]);
   const [records, setRecords] = useState<SicknessRecord[]>([]);
+  const [types, setTypes] = useState<SicknessType[]>([]);
   const [form, setForm] = useState(emptyForm);
   const [editingId, setEditingId] = useState<number | null>(null);
+  const [newTypeName, setNewTypeName] = useState("");
   const [error, setError] = useState("");
 
   async function load() {
-    const [staffData, sicknessData] = await Promise.all([
+    const [staffData, sicknessData, typeData] = await Promise.all([
       api<{ staff: StaffMember[] }>("/api/staff"),
       api<{ records: SicknessRecord[] }>(`/api/sickness?year=${year}`),
+      api<{ types: SicknessType[] }>("/api/sickness-types?includeInactive=1"),
     ]);
-    setStaff(staffData.staff.filter((person) => person.active));
+    const activeStaff = staffData.staff.filter((person) => person.active);
+    setStaff(activeStaff);
     setRecords(sicknessData.records);
-    if (!form.userId && staffData.staff[0]) {
-      setForm((current) => ({ ...current, userId: staffData.staff.find((s) => s.active)?.id ?? 0 }));
-    }
+    setTypes(typeData.types);
+    setForm((current) => ({
+      ...current,
+      userId: current.userId || activeStaff[0]?.id || 0,
+      sicknessTypeId: current.sicknessTypeId || typeData.types.find((type) => type.active)?.id || 0,
+    }));
   }
 
   useEffect(() => {
@@ -69,7 +83,7 @@ export default function SicknessPage() {
         await api("/api/sickness", { method: "POST", body: JSON.stringify(payload) });
       }
       setEditingId(null);
-      setForm((current) => ({ ...emptyForm, userId: current.userId }));
+      setForm((current) => ({ ...emptyForm, userId: current.userId, sicknessTypeId: current.sicknessTypeId }));
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save.");
@@ -84,7 +98,7 @@ export default function SicknessPage() {
       endDate: record.endDate ?? record.startDate,
       ongoing: record.ongoing,
       portion: record.portion,
-      category: record.category,
+      sicknessTypeId: record.sicknessTypeId,
       notes: record.notes ?? "",
       fitNote: record.fitNote,
       selfCertification: record.selfCertification,
@@ -92,19 +106,59 @@ export default function SicknessPage() {
     });
   }
 
+  async function remove(id: number) {
+    setError("");
+    try {
+      await api(`/api/sickness/${id}`, { method: "DELETE" });
+      if (editingId === id) setEditingId(null);
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not delete.");
+    }
+  }
+
+  async function addType(event: FormEvent) {
+    event.preventDefault();
+    setError("");
+    try {
+      const data = await api<{ type: SicknessType }>("/api/sickness-types", {
+        method: "POST",
+        body: JSON.stringify({ name: newTypeName }),
+      });
+      setNewTypeName("");
+      setForm((current) => ({ ...current, sicknessTypeId: data.type.id }));
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not add the sickness type.");
+    }
+  }
+
+  async function setTypeActive(id: number, active: boolean) {
+    setError("");
+    try {
+      await api(`/api/sickness-types/${id}`, { method: "PATCH", body: JSON.stringify({ active }) });
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not update the sickness type.");
+    }
+  }
+
+  const selectableTypes = types.filter((type) => type.active || type.id === form.sicknessTypeId);
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-2xl font-semibold">Sickness management</h2>
           <p className="text-sm text-slate-600">
-            Visible to managers only. Sickness never uses holiday entitlement. Multi-day absences need a daily update by 13:00.
+            Log, edit, or delete sickness for anyone in this branch. Sickness never uses holiday entitlement.
           </p>
         </div>
         <YearSwitch year={year} onChange={setYear} />
       </div>
       {error ? <p className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-800">{error}</p> : null}
       <form onSubmit={onSubmit} className="grid gap-3 rounded-2xl bg-white p-4 ring-1 ring-slate-200 md:grid-cols-2">
+        <h3 className="font-semibold md:col-span-2">{editingId ? "Edit sickness record" : "Log sickness for an employee"}</h3>
         <label className="text-sm font-medium">
           Staff member
           <select
@@ -121,14 +175,17 @@ export default function SicknessPage() {
           </select>
         </label>
         <label className="text-sm font-medium">
-          Category
+          Sickness type
           <select
             className="tap mt-1 w-full rounded-xl border border-slate-300 px-3"
-            value={form.category}
-            onChange={(e) => setForm({ ...form, category: e.target.value as SicknessCategory })}
+            value={form.sicknessTypeId}
+            onChange={(e) => setForm({ ...form, sicknessTypeId: Number(e.target.value) })}
           >
-            {SICKNESS_CATEGORIES.map((category) => (
-              <option key={category}>{category}</option>
+            {selectableTypes.map((type) => (
+              <option key={type.id} value={type.id}>
+                {type.name}
+                {type.active ? "" : " (inactive)"}
+              </option>
             ))}
           </select>
         </label>
@@ -207,6 +264,41 @@ export default function SicknessPage() {
           {editingId ? "Update sickness record" : "Log sickness"}
         </button>
       </form>
+
+      <section className="space-y-3 rounded-2xl bg-white p-4 ring-1 ring-slate-200">
+        <h3 className="font-semibold">Sickness types</h3>
+        <form onSubmit={addType} className="flex flex-wrap gap-2">
+          <input
+            className="tap min-w-[12rem] flex-1 rounded-xl border border-slate-300 px-3"
+            placeholder="Add a sickness type"
+            value={newTypeName}
+            onChange={(e) => setNewTypeName(e.target.value)}
+          />
+          <button type="submit" className="tap rounded-xl bg-[#0b3a4a] px-4 text-sm font-semibold text-white">
+            Add type
+          </button>
+        </form>
+        <ul className="space-y-2">
+          {types.map((type) => (
+            <li key={type.id} className="flex items-center justify-between gap-2 text-sm">
+              <span>
+                {type.name}
+                {type.active ? "" : " · inactive"}
+              </span>
+              {type.name !== "Other" ? (
+                <button
+                  type="button"
+                  className="text-sm font-semibold text-[#0e7490]"
+                  onClick={() => setTypeActive(type.id, !type.active)}
+                >
+                  {type.active ? "Deactivate" : "Reactivate"}
+                </button>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      </section>
+
       <div className="space-y-3">
         {records.map((record) => (
           <article key={record.id} className="rounded-2xl bg-white p-4 ring-1 ring-slate-200">
@@ -230,9 +322,14 @@ export default function SicknessPage() {
                   Fit note: {record.fitNote ? "yes" : "no"} · Self-certification: {record.selfCertification ? "yes" : "no"} · Return to work: {record.returnToWork ? "yes" : "no"}
                 </p>
               </div>
-              <button type="button" onClick={() => edit(record)} className="tap rounded-lg px-3 text-sm font-semibold ring-1 ring-slate-200">
-                {record.ongoing ? "Edit / close" : "Edit"}
-              </button>
+              <div className="flex gap-2">
+                <button type="button" onClick={() => edit(record)} className="tap rounded-lg px-3 text-sm font-semibold ring-1 ring-slate-200">
+                  {record.ongoing ? "Edit / close" : "Edit"}
+                </button>
+                <button type="button" onClick={() => remove(record.id)} className="tap rounded-lg px-3 text-sm font-semibold text-rose-700 ring-1 ring-rose-200">
+                  Delete
+                </button>
+              </div>
             </div>
           </article>
         ))}

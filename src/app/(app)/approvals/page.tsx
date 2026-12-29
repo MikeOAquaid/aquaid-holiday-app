@@ -53,7 +53,7 @@ export default function ApprovalsPage() {
             <h3 className="text-lg font-semibold">{item.userName}</h3>
             <p className="text-sm text-slate-600">
               {formatUkDate(item.startDate)}
-              {item.endDate !== item.startDate ? ` – ${formatUkDate(item.endDate)}` : ""} · {absenceTypeLabel(item.absenceType)} ·{" "}
+              {item.endDate !== item.startDate ? ` – ${formatUkDate(item.endDate)}` : ""} · {absenceTypeLabel(item.absenceType, item.leaveTypeName)} ·{" "}
               {portionLabel(item.portion)} · {item.workingDays} day{item.workingDays === 1 ? "" : "s"}
             </p>
             {item.note ? <p className="mt-1 text-sm text-slate-500">{item.note}</p> : null}

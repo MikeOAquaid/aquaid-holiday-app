@@ -112,12 +112,13 @@ export default function CalendarPage() {
               <ul className="mt-2 space-y-1 text-sm">
                 {day.people.map((person) => (
                   <li key={`${person.id}-${day.date}`}>
-                    {person.userName} · {absenceTypeLabel(person.absenceType)} · {person.status} · {portionLabel(person.portion)}
+                    {person.userName} · {absenceTypeLabel(person.absenceType, person.leaveTypeName)} · {person.status} · {portionLabel(person.portion)}
                   </li>
                 ))}
                 {day.sickness.map((record) => (
                   <li key={`s-${record.id}-${day.date}`} className="text-rose-800">
                     {role === "staff" ? "Your sickness" : `Sickness · ${record.userName}`}
+                    {role === "staff" ? "" : ` · ${record.category}`}
                     {record.ongoing ? " · ongoing" : ""}
                   </li>
                 ))}

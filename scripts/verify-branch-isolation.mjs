@@ -256,7 +256,7 @@ async function main() {
       endDate: "2027-12-21",
       ongoing: false,
       portion: "full",
-      category: "Cold/Flu",
+      category: "Cold / Flu",
       notes: "Essex isolation sickness",
       fitNote: false,
       selfCertification: true,
@@ -335,10 +335,56 @@ async function main() {
     `Birmingham manager Essex team calendar should be 403, got ${managerTeamEssexDept.status}`,
   );
 
+  const birminghamStaffMember = (birminghamStaffList.data.staff ?? []).find((person) => person.name === "Marc Newman");
+  const liverpoolStaffMember = (liverpoolStaff.data.staff ?? []).find((person) => person.name === "Annette Parr");
+  assert(birminghamStaffMember?.id, "Marc Newman id missing for isolation writes");
+  assert(liverpoolStaffMember?.id, "Annette Parr id missing for isolation writes");
+
   const crossWrites = [
     request(managerJar, `/api/approvals/${essexHolidayId}`, {
       method: "POST",
       body: JSON.stringify({ decision: "approved", note: "cross-branch" }),
+    }),
+    request(managerJar, "/api/holidays", {
+      method: "POST",
+      body: JSON.stringify({
+        userId: essexUser.id,
+        startDate: "2027-06-14",
+        endDate: "2027-06-14",
+        portion: "full",
+        note: "cross-branch manager leave",
+      }),
+    }),
+    request(liverpoolJar, "/api/holidays", {
+      method: "POST",
+      body: JSON.stringify({
+        userId: birminghamStaffMember.id,
+        startDate: "2027-06-15",
+        endDate: "2027-06-15",
+        portion: "full",
+        note: "Liverpool manager adding Birmingham leave",
+      }),
+    }),
+    request(managerJar, "/api/holidays", {
+      method: "POST",
+      body: JSON.stringify({
+        userId: liverpoolStaffMember.id,
+        startDate: "2027-06-16",
+        endDate: "2027-06-16",
+        portion: "full",
+        note: "Birmingham manager adding Liverpool leave",
+      }),
+    }),
+    request(liverpoolJar, "/api/sickness", {
+      method: "POST",
+      body: JSON.stringify({
+        userId: birminghamStaffMember.id,
+        startDate: "2027-06-17",
+        endDate: "2027-06-17",
+        ongoing: false,
+        portion: "full",
+        category: "Other",
+      }),
     }),
     request(managerJar, `/api/approvals/${essexHolidayId}`),
     request(managerJar, "/api/sickness", {

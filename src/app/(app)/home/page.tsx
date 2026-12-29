@@ -82,6 +82,25 @@ export default function HomePage() {
               </div>
             ))}
           </div>
+          {allowance.leaveByType.length > 0 ? (
+            <div className="rounded-2xl bg-white p-4 ring-1 ring-slate-200">
+              <h3 className="font-semibold">Leave by type in {year}</h3>
+              <ul className="mt-2 space-y-1 text-sm">
+                {allowance.leaveByType.map((item) => (
+                  <li key={item.leaveTypeId}>
+                    {item.name}: <strong>{item.days}</strong> day{item.days === 1 ? "" : "s"}
+                    {item.countsAgainstAllowance ? "" : " · not taken from holiday allowance"}
+                  </li>
+                ))}
+              </ul>
+              {allowance.otherLeaveDays > 0 ? (
+                <p className="mt-2 text-sm text-slate-600">
+                  Other leave this year: <strong>{allowance.otherLeaveDays}</strong> day
+                  {allowance.otherLeaveDays === 1 ? "" : "s"} (tracked separately).
+                </p>
+              ) : null}
+            </div>
+          ) : null}
         </>
       ) : null}
       <div className="flex gap-3">
@@ -111,7 +130,7 @@ export default function HomePage() {
                     {request.endDate !== request.startDate ? ` – ${formatUkDate(request.endDate)}` : ""}
                   </p>
                   <p className="text-sm text-slate-600">
-                    {absenceTypeLabel(request.absenceType)} · {portionLabel(request.portion)} · {request.workingDays} working day
+                    {absenceTypeLabel(request.absenceType, request.leaveTypeName)} · {portionLabel(request.portion)} · {request.workingDays} working day
                     {request.workingDays === 1 ? "" : "s"}
                   </p>
                   {request.note ? <p className="mt-1 text-sm text-slate-500">{request.note}</p> : null}

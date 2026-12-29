@@ -36,14 +36,17 @@ export async function GET(request: Request) {
     status: string;
     note: string | null;
     review_note: string | null;
+    leave_type: string;
   }>(
     `select u.name, u.email, b.name as branch, d.name as department,
             h.start_date::text as start_date, h.end_date::text as end_date,
-            h.portion, h.working_days::text as working_days, h.status, h.note, h.review_note
+            h.portion, h.working_days::text as working_days, h.status, h.note, h.review_note,
+            lt.name as leave_type
      from holiday_requests h
      join users u on u.id = h.user_id
      join departments d on d.id = u.department_id
      join branches b on b.id = u.branch_id
+     join leave_types lt on lt.id = h.leave_type_id
      where ($1::int is null or u.branch_id = $1)
        and extract(year from h.start_date) = $2
        and ($3::int is null or extract(month from h.start_date) = $3 or extract(month from h.end_date) = $3)
@@ -61,17 +64,19 @@ export async function GET(request: Request) {
     ongoing: boolean;
     portion: string;
     category: string;
+    sickness_type: string;
     notes: string | null;
     fit_note: boolean;
     return_to_work: boolean;
   }>(
     `select u.name, u.email, b.name as branch, d.name as department,
             s.start_date::text as start_date, s.end_date::text as end_date, s.ongoing,
-            s.portion, s.category, s.notes, s.fit_note, s.return_to_work
+            s.portion, s.category, coalesce(st.name, s.category) as sickness_type, s.notes, s.fit_note, s.return_to_work
      from sickness_records s
      join users u on u.id = s.user_id
      join departments d on d.id = u.department_id
      join branches b on b.id = u.branch_id
+     left join sickness_types st on st.id = s.sickness_type_id
      where ($1::int is null or u.branch_id = $1)
        and extract(year from s.start_date) = $2
        and ($3::int is null or extract(month from s.start_date) = $3
@@ -82,12 +87,13 @@ export async function GET(request: Request) {
   );
 
   const holidayCsv = toCsv(
-    ["Name", "Email", "Branch", "Department", "Start", "End", "Portion", "Working days", "Status", "Note", "Review note"],
+    ["Name", "Email", "Branch", "Department", "Leave type", "Start", "End", "Portion", "Working days", "Status", "Note", "Review note"],
     holidayRows.map((r) => [
       r.name,
       r.email,
       r.branch,
       r.department,
+      r.leave_type,
       r.start_date,
       r.end_date,
       r.portion,
@@ -107,7 +113,7 @@ export async function GET(request: Request) {
       "End",
       "Ongoing",
       "Portion",
-      "Category",
+      "Sickness type",
       "Notes",
       "Fit note",
       "Return to work",
@@ -121,7 +127,7 @@ export async function GET(request: Request) {
       r.end_date,
       r.ongoing ? "yes" : "no",
       r.portion,
-      r.category,
+      r.sickness_type,
       r.notes,
       r.fit_note ? "yes" : "no",
       r.return_to_work ? "yes" : "no",
